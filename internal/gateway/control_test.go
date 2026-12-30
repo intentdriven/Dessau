@@ -739,7 +739,7 @@ func TestEndpointURLRefusesAHostNoURLCanCarry(t *testing.T) {
 		{"[]", "brackets around nothing"},
 		{"[[::1]]", "already doubled"},
 		{"-nope.local", "not a legal label"},
-		{"192.168.1.5:8080", "a host and a port is not a host"},
+		{"192.0.2.5:8080", "a host and a port is not a host"},
 	}
 	for _, c := range refused {
 		if got := endpointURL(c.host, 11535); got != "" {
@@ -752,7 +752,7 @@ func TestEndpointURLRefusesAHostNoURLCanCarry(t *testing.T) {
 
 	accepted := map[string]string{
 		"alices-mac.local": "http://alices-mac.local:11535/v1",
-		"192.168.1.5":      "http://192.168.1.5:11535/v1",
+		"192.0.2.5":        "http://192.0.2.5:11535/v1",
 		"[::1]":            "http://[::1]:11535/v1",
 		"::1":              "http://[::1]:11535/v1",
 	}

@@ -22,21 +22,21 @@ func TestEndpointRowShowsTheMarkBesideTheURL(t *testing.T) {
 	}{
 		{
 			"an ordinary address carries no mark",
-			`{"url":"http://192.168.1.5:11535/v1","network":""}`,
-			`<span>esc(http://192.168.1.5:11535/v1)</span>`,
+			`{"url":"http://192.0.2.5:11535/v1","network":""}`,
+			`<span>esc(http://192.0.2.5:11535/v1)</span>`,
 		},
 		{
 			"an address on a private network is marked",
-			`{"url":"http://100.101.102.103:11535/v1","network":"private network"}`,
-			`<span>esc(http://100.101.102.103:11535/v1)</span><span class="pill">esc(private network)</span>`,
+			`{"url":"http://100.101.102.103:11535/v1","network":"private network"}`,                           // abcd-lint:allow: RFC 6598 shared address space, the range the classifier is about
+			`<span>esc(http://100.101.102.103:11535/v1)</span><span class="pill">esc(private network)</span>`, // abcd-lint:allow: RFC 6598 shared address space, the range the classifier is about
 		},
 		{
 			// The panel is fed by a stream it does not control, and an entry
 			// with no network at all is the ordinary case on every Mac with no
 			// private network.
 			"a missing network is no mark",
-			`{"url":"http://192.168.1.5:11535/v1"}`,
-			`<span>esc(http://192.168.1.5:11535/v1)</span>`,
+			`{"url":"http://192.0.2.5:11535/v1"}`,
+			`<span>esc(http://192.0.2.5:11535/v1)</span>`,
 		},
 	}
 	for _, c := range cases {

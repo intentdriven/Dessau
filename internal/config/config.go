@@ -1462,7 +1462,7 @@ const (
 // iss-7's second fault. The bracketed spelling stays accepted because
 // config.json files carry it.
 //
-// What a colon still cannot do is carry a port. "192.168.1.5:8080" parses as
+// What a colon still cannot do is carry a port. "192.0.2.5:8080" parses as
 // no address, and a colon is not legal in a host-name label, so it is refused
 // here rather than bracketed by JoinHostPort into an address no listener
 // takes. A zone ("fe80::1%en0", bracketed or not) binds and stays legal, even
