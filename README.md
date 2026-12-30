@@ -12,6 +12,18 @@
   <img src="https://img.shields.io/badge/Apple_Silicon-000000?logo=apple&logoColor=white" alt="Apple Silicon">
   <img src="https://img.shields.io/badge/MLX-Metal-informational" alt="MLX / Metal">
 
+<!-- BEGIN ABCD:release-badge sha256=ebc726275bb1a45de476a3fdc1bb935005a3a1a0dffea76dd74d820c81537ba8 -->
+[![Latest release](https://img.shields.io/github/v/release/intentdriven/Dessau)](https://github.com/intentdriven/Dessau/releases/latest)
+<!-- END ABCD:release-badge -->
+
+<!-- BEGIN ABCD:build-badge sha256=d7758233746a9215d5181336da703dafa02499331292dfb3d405ce044e6b01e8 -->
+[![Build](https://github.com/intentdriven/Dessau/actions/workflows/ci.yml/badge.svg)](https://github.com/intentdriven/Dessau/actions/workflows/ci.yml)
+<!-- END ABCD:build-badge -->
+
+<!-- BEGIN ABCD:abcd-badge sha256=6394c5ee7c1df899e0563a2e7fcd5e839196c411eb432a2df07ccc430b419287 -->
+[![Managed with abcd](https://img.shields.io/badge/managed%20with-abcd-blue)](https://github.com/intentdriven/abcd)
+<!-- END ABCD:abcd-badge -->
+
 </div>
 
 ---
@@ -26,6 +38,18 @@ It manages its own runtime: on first launch it installs a private Python and MLX
 under `~/Library/Application Support/Dessau` and never touches your system
 Python. Uninstalling is one command, which takes the firewall entry with it and
 leaves the models you downloaded.
+
+<!-- BEGIN ABCD:contents sha256=a0a216248c96bd1f1d62cf7bcfa41e4b5f46c16c0df4df37ba498e163af00f06 -->
+- [Status](#status)
+- [Features](#features)
+- [Install](#install)
+- [Build from source](#build-from-source)
+- [Using it](#using-it)
+- [Security](#security)
+- [Layout](#layout)
+- [Development](#development)
+- [Licence](#licence)
+<!-- END ABCD:contents -->
 
 ## Status
 
@@ -311,6 +335,14 @@ make test        # go test -race ./...
 make lint        # fmt + vet + test
 ```
 
+<!-- BEGIN ABCD:links sha256=5d4ef588ac406f071c9c709f91afb19b3026a8f45d8cb1eaed3009d6d16dc19a -->
+- [Changelog](CHANGELOG.md)
+<!-- END ABCD:links -->
+
 ## Licence
+
+<!-- BEGIN ABCD:licence sha256=ed02ca2c7708e306e3cf0bfdc952c85ab0ec4398780f0b7d7ee56e3b6631e50b -->
+Licensed under the MIT License; see [LICENSE](LICENSE).
+<!-- END ABCD:licence -->
 
 MIT. See [`LICENSE`](LICENSE).
