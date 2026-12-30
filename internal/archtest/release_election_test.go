@@ -1,8 +1,7 @@
-package sitetest_test
+package archtest_test
 
 // Which release `releases/latest` resolves to is the installer's whole world:
-// install.sh fetches `releases/latest/download/<asset>`, and the landing page
-// names the release the forge flags latest. A pre-release that captures that
+// install.sh fetches `releases/latest/download/<asset>`. A pre-release that captures that
 // pointer is therefore shipped to every new user, not offered to them.
 //
 // Two independent defects allowed it, and either one alone still leaves a hole.
@@ -24,7 +23,6 @@ package sitetest_test
 // properties the fix rests on rather than its exact spelling.
 
 import (
-	"path/filepath"
 	"regexp"
 	"strings"
 	"testing"
@@ -75,6 +73,21 @@ func TestAPreReleaseTagNeverWinsTheLatestElection(t *testing.T) {
 // and the publish both live.
 func releasePublishJob(t *testing.T) string {
 	t.Helper()
-	wf := read(t, filepath.Join(repoRoot, ".github", "workflows", "release.yml"))
+	wf := readRepoFile(t, repoRootDir(t), ".github/workflows/release.yml")
 	return jobIn(t, wf, "release")
+}
+
+// jobIn returns one job's block from a workflow: everything from its key at two
+// spaces of indent up to the next key at that indent.
+func jobIn(t *testing.T, wf, name string) string {
+	t.Helper()
+	start := regexp.MustCompile(`(?m)^  ` + regexp.QuoteMeta(name) + `:$`).FindStringIndex(wf)
+	if start == nil {
+		t.Fatalf("the workflow has no %q job", name)
+	}
+	rest := wf[start[1]:]
+	if end := regexp.MustCompile(`(?m)^  [A-Za-z0-9_-]+:$`).FindStringIndex(rest); end != nil {
+		rest = rest[:end[0]]
+	}
+	return rest
 }

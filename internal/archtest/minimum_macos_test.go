@@ -132,9 +132,7 @@ func TestEverySurfaceDeclaresTheSameMacOSFloor(t *testing.T) {
 	t.Run("no withdrawn floor on any page", func(t *testing.T) {
 		// What the one floor withdrew must not survive as a sentence: a page
 		// naming the old floor, the release a Mac below it was served from, or
-		// a universal client, sends a reader to a Mac this product refuses --
-		// and site-src/ui.json is read here too, because the labels it carries
-		// are printed on the landing page.
+		// a universal client, sends a reader to a Mac this product refuses.
 		withdrawn := []*regexp.Regexp{
 			regexp.MustCompile(`macOS 26\b`),
 			regexp.MustCompile(`v0\.6\.0`),
@@ -146,7 +144,6 @@ func TestEverySurfaceDeclaresTheSameMacOSFloor(t *testing.T) {
 			"README.md",
 			filepath.Join("docs", "getting-started.md"),
 			filepath.Join("client", "README.md"),
-			filepath.Join("site-src", "ui.json"),
 		} {
 			raw := readRepoFile(t, root, rel)
 			for _, re := range withdrawn {

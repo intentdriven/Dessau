@@ -55,7 +55,7 @@ func TestTheStatisticsSwitchDoesNotReachTheRuntime(t *testing.T) {
 	// .claude/ from being scanned as if it were this checkout. The rest is this
 	// scan's own subject: prose about the Statistics view is not a read of the
 	// switch, so the surfaces that only describe it are left out.
-	subject := walkOptions{AlsoSkip: []string{"client", "build", "docs", "site-src"}}
+	subject := walkOptions{AlsoSkip: []string{"client", "build", "docs"}}
 	walkRepoFiles(t, repoRoot, subject, func(path string, d fs.DirEntry) error {
 		name := d.Name()
 		if !strings.HasSuffix(name, ".go") && !strings.HasSuffix(name, ".js") && !strings.HasSuffix(name, ".html") {
