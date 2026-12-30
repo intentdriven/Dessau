@@ -1,6 +1,7 @@
 package archtest_test
 
 import (
+	"errors"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -8,199 +9,246 @@ import (
 	"testing"
 )
 
-// The committed identity pin (.abcd/config/identity.json) records the author
-// identity every commit here is expected to carry. A pin with nothing enforcing
-// it is a record, not a gate: `abcd ahoy identity-check` reads it, but nothing
-// invokes that command, and continuous integration is the wrong place for the
-// question — by the time CI can see a divergent author, the fix is a history
-// rewrite. The check belongs at commit time, in the scaffolded hook.
+// Each person's commit identity is recorded on their own machine, under
+// ~/.abcd.noindex: identity/<root commit>.json for one repository, else
+// identity.json for every other. Nothing in the repository names who may commit
+// to it. A record with nothing enforcing it is a record, not a gate, and
+// continuous integration is the wrong place for the question: by the time CI can
+// see a divergent author, the fix is a history rewrite. The check belongs at
+// commit time, in the committed hook.
 //
-// These tests execute .githooks/pre-commit against throwaway repositories, so
-// they hold the gate to what it DOES rather than to text in the file. Four
-// behaviours, and each of them is load-bearing:
+// These tests execute .githooks/pre-commit against throwaway repositories and a
+// throwaway HOME, so they hold the gate to what it DOES rather than to text in
+// the file. Each behavior is load-bearing:
 //
-//   - a matching pin passes;
-//   - a divergent identity blocks, and the refusal names the pin so the reader
-//     knows which file to look at;
-//   - a pin that is present but unreadable blocks (fail closed) — an
-//     unverifiable identity is never treated as a verified one;
-//   - no pin passes, because a repository without a pin has not expressed an
-//     opinion for the gate to enforce.
+//   - a matching record passes;
+//   - a divergent author or committer blocks, and the refusal names the record
+//     so the reader knows which file to look at;
+//   - the repository's own record wins over the machine-wide one;
+//   - a record that is present but unreadable, or reached through a symlink,
+//     blocks (fail closed): an unverifiable identity is never treated as a
+//     verified one;
+//   - no record passes, and SAYS the identity was not checked;
+//   - a file the repository commits is never read as the record.
 //
-// The gate must also run BEFORE the private name guard. The name guard is
-// permitted to be inactive (it warns and continues when no banlist is present),
-// and a future edit that moved the identity check after it — or inside it —
-// could make the identity check conditional on a machine-local file. The
-// divergent-identity case pins the ordering by construction: these temporary
-// repositories have no banlist at all, so a gate that ran second would still
-// have to block.
+// The gate must also run BEFORE the private name guard, which is permitted to be
+// inactive (it warns and continues when no banlist is present). The divergent
+// cases pin the ordering by construction: these repositories have no banlist, so
+// a gate that ran second would still have to block.
 
-const identityPinPath = ".abcd/config/identity.json"
+const machineRecord = ".abcd.noindex/identity.json"
 
-// runPreCommit runs this repository's real pre-commit hook inside repo and
-// returns its exit status and everything it wrote to stderr (where the hook
-// puts every refusal).
-func runPreCommit(t *testing.T, repo string) (int, string) {
+// identityFixture is a throwaway repository and the HOME its hook runs under.
+type identityFixture struct {
+	repo, home string
+}
+
+// newIdentityFixture makes a repository with one commit, whose local git
+// identity is name/email.
+func newIdentityFixture(t *testing.T, name, email string) identityFixture {
 	t.Helper()
-	hook := filepath.Join(repoRootDir(t), ".githooks", "pre-commit")
-	if _, err := os.Stat(hook); err != nil {
-		t.Fatalf("pre-commit hook not found: %v", err)
-	}
+	f := identityFixture{repo: t.TempDir(), home: t.TempDir()}
+	f.git(t, "init", "--quiet")
+	f.git(t, "config", "user.name", name)
+	f.git(t, "config", "user.email", email)
+	f.git(t, "commit", "--quiet", "--allow-empty", "-m", "root")
+	return f
+}
 
-	cmd := exec.Command(hook)
-	cmd.Dir = repo
-	// A deliberately minimal environment. HOME and the git config overrides
-	// point away from the developer's own settings so the fixture repo's local
-	// identity is the only one in play -- otherwise a global user.email would
-	// decide the result and the test would pass or fail per machine.
-	cmd.Env = []string{
+// env is a deliberately minimal environment. HOME and the git config overrides
+// point away from the developer's own settings, so the fixture's identity and
+// record are the only ones in play.
+func (f identityFixture) env(extra ...string) []string {
+	return append([]string{
 		"PATH=" + os.Getenv("PATH"),
-		"HOME=" + repo,
+		"HOME=" + f.home,
 		"GIT_CONFIG_GLOBAL=/dev/null",
 		"GIT_CONFIG_SYSTEM=/dev/null",
-	}
-	var out strings.Builder
-	cmd.Stdout = &out
-	cmd.Stderr = &out
-	err := cmd.Run()
-	code := 0
-	if exit, ok := err.(*exec.ExitError); ok {
-		code = exit.ExitCode()
-	} else if err != nil {
-		t.Fatalf("running %s: %v\n%s", hook, err, out.String())
-	}
-	return code, out.String()
+	}, extra...)
 }
 
-// newPinnedRepo makes a throwaway git repository whose local identity is
-// name/email, writing pin as the contents of the identity file when pin is
-// non-empty.
-func newPinnedRepo(t *testing.T, name, email, pin string) string {
+func (f identityFixture) git(t *testing.T, args ...string) string {
 	t.Helper()
-	repo := t.TempDir()
-
-	git := func(args ...string) {
-		t.Helper()
-		cmd := exec.Command("git", args...)
-		cmd.Dir = repo
-		cmd.Env = append(os.Environ(),
-			"GIT_CONFIG_GLOBAL=/dev/null",
-			"GIT_CONFIG_SYSTEM=/dev/null",
-			"HOME="+repo,
-		)
-		if out, err := cmd.CombinedOutput(); err != nil {
-			t.Fatalf("git %s: %v\n%s", strings.Join(args, " "), err, out)
-		}
+	cmd := exec.Command("git", args...)
+	cmd.Dir = f.repo
+	cmd.Env = f.env()
+	out, err := cmd.CombinedOutput()
+	if err != nil {
+		t.Fatalf("git %s: %v\n%s", strings.Join(args, " "), err, out)
 	}
-	git("init", "--quiet")
-	git("config", "user.name", name)
-	git("config", "user.email", email)
-
-	if pin != "" {
-		dir := filepath.Join(repo, filepath.FromSlash(".abcd/config"))
-		if err := os.MkdirAll(dir, 0o755); err != nil {
-			t.Fatal(err)
-		}
-		if err := os.WriteFile(filepath.Join(dir, "identity.json"), []byte(pin), 0o644); err != nil {
-			t.Fatal(err)
-		}
-	}
-	return repo
+	return strings.TrimSpace(string(out))
 }
 
-const matchingPin = `{
-  "name": "Alice",
-  "email": "alice@example.invalid"
+// record writes content at rel under the fixture's HOME.
+func (f identityFixture) record(t *testing.T, rel, content string) string {
+	t.Helper()
+	path := filepath.Join(f.home, filepath.FromSlash(rel))
+	if err := os.MkdirAll(filepath.Dir(path), 0o700); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(path, []byte(content), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	return path
 }
-`
 
-func TestIdentityGatePassesWhenTheIdentityMatchesThePin(t *testing.T) {
-	repo := newPinnedRepo(t, "Alice", "alice@example.invalid", matchingPin)
-	code, out := runPreCommit(t, repo)
+func (f identityFixture) repoRecord(t *testing.T) string {
+	t.Helper()
+	return ".abcd.noindex/identity/" + f.git(t, "rev-list", "--max-parents=0", "HEAD") + ".json"
+}
+
+// runPreCommit runs this repository's real pre-commit hook inside the fixture
+// and returns its exit status and everything it wrote.
+func (f identityFixture) runPreCommit(t *testing.T, extraEnv ...string) (int, string) {
+	t.Helper()
+	hook := filepath.Join(repoRootDir(t), ".githooks", "pre-commit")
+	cmd := exec.Command(hook)
+	cmd.Dir = f.repo
+	cmd.Env = f.env(extraEnv...)
+	out, err := cmd.CombinedOutput()
+	var exit *exec.ExitError
+	if err != nil && !errors.As(err, &exit) {
+		t.Fatalf("running %s: %v\n%s", hook, err, out)
+	}
+	return cmd.ProcessState.ExitCode(), string(out)
+}
+
+const (
+	aliceRecord = "{\n  \"name\": \"Alice\",\n  \"email\": \"alice@example.invalid\"\n}\n"
+	bobRecord   = "{\n  \"name\": \"Bob\",\n  \"email\": \"bob@example.invalid\"\n}\n"
+)
+
+func mustPass(t *testing.T, code int, out string) {
+	t.Helper()
 	if code != 0 {
-		t.Fatalf("pre-commit refused a commit whose identity matches the pin (exit %d):\n%s", code, out)
+		t.Fatalf("pre-commit refused the commit (exit %d):\n%s", code, out)
 	}
 }
 
-func TestIdentityGateBlocksADivergentIdentityAndNamesThePin(t *testing.T) {
-	// Same name, different address: the gate must hold both halves, because an
-	// address is what the forge attributes a commit to.
-	repo := newPinnedRepo(t, "Alice", "bob@example.invalid", matchingPin)
-	code, out := runPreCommit(t, repo)
+func mustBlockNaming(t *testing.T, code int, out string, names ...string) {
+	t.Helper()
 	if code == 0 {
-		t.Fatalf("pre-commit allowed a commit whose identity diverges from the pin:\n%s", out)
+		t.Fatalf("pre-commit allowed the commit:\n%s", out)
 	}
-	if !strings.Contains(out, identityPinPath) {
-		t.Errorf("the refusal does not name %s, so the reader is not told which file to look at:\n%s", identityPinPath, out)
-	}
-	if !strings.Contains(out, "alice@example.invalid") {
-		t.Errorf("the refusal does not quote the pinned identity:\n%s", out)
+	for _, name := range names {
+		if !strings.Contains(out, name) {
+			t.Errorf("the refusal does not name %q:\n%s", name, out)
+		}
 	}
 }
 
-func TestIdentityGateBlocksADivergentNameEvenWhenTheAddressMatches(t *testing.T) {
-	repo := newPinnedRepo(t, "Bob", "alice@example.invalid", matchingPin)
-	code, out := runPreCommit(t, repo)
-	if code == 0 {
-		t.Fatalf("pre-commit allowed a commit whose author NAME diverges from the pin:\n%s", out)
-	}
-	if !strings.Contains(out, identityPinPath) {
-		t.Errorf("the refusal does not name %s:\n%s", identityPinPath, out)
+func TestIdentityGatePassesWhenTheIdentityMatchesTheRecord(t *testing.T) {
+	f := newIdentityFixture(t, "Alice", "alice@example.invalid")
+	f.record(t, machineRecord, aliceRecord)
+	code, out := f.runPreCommit(t)
+	mustPass(t, code, out)
+	if strings.Contains(out, "identity was not checked") {
+		t.Errorf("the hook says it did not check an identity it has a record for:\n%s", out)
 	}
 }
 
-func TestIdentityGateFailsClosedOnAPinItCannotRead(t *testing.T) {
-	// Malformed: the keys are not the canonical lowercase "name"/"email", so
-	// the gate's own reader comes back empty. A pin that is present but cannot
-	// be understood must never be treated as no pin at all -- that would let a
-	// one-character typo in the pin silently disable the gate.
-	t.Run("malformed", func(t *testing.T) {
-		repo := newPinnedRepo(t, "Alice", "alice@example.invalid", `{"Name": "Alice", "Email": "alice@example.invalid"}`)
-		code, out := runPreCommit(t, repo)
-		if code == 0 {
-			t.Fatalf("pre-commit passed with a pin whose name/email could not be read:\n%s", out)
-		}
-		if !strings.Contains(out, identityPinPath) {
-			t.Errorf("the refusal does not name %s:\n%s", identityPinPath, out)
-		}
-	})
+func TestIdentityGateBlocksADivergentIdentityAndNamesTheRecord(t *testing.T) {
+	// Both halves are held: the address is what the forge attributes a commit to.
+	for _, tc := range []struct{ name, email string }{
+		{"Alice", "bob@example.invalid"},
+		{"Bob", "alice@example.invalid"},
+	} {
+		f := newIdentityFixture(t, tc.name, tc.email)
+		f.record(t, machineRecord, aliceRecord)
+		code, out := f.runPreCommit(t)
+		mustBlockNaming(t, code, out, machineRecord, "alice@example.invalid")
+	}
+}
 
-	// Empty values are the same class arriving by a different route.
-	t.Run("empty values", func(t *testing.T) {
-		repo := newPinnedRepo(t, "Alice", "alice@example.invalid", `{"name": "", "email": ""}`)
-		code, out := runPreCommit(t, repo)
-		if code == 0 {
-			t.Fatalf("pre-commit passed with an empty pin:\n%s", out)
-		}
-	})
+func TestIdentityGateHoldsTheAuthorAndTheCommitter(t *testing.T) {
+	// The environment outranks git's configuration, so a gate reading only
+	// user.name and user.email would pass both of these.
+	for _, role := range []string{"AUTHOR", "COMMITTER"} {
+		f := newIdentityFixture(t, "Alice", "alice@example.invalid")
+		f.record(t, machineRecord, aliceRecord)
+		code, out := f.runPreCommit(t, "GIT_"+role+"_NAME=Bob", "GIT_"+role+"_EMAIL=bob@example.invalid")
+		mustBlockNaming(t, code, out, strings.ToLower(role), "bob@example.invalid")
+	}
+}
 
-	// Unreadable on disk. root can read anything, so the mode carries no
-	// meaning there and the case is skipped rather than asserted falsely.
+func TestIdentityGatePrefersTheRepositorysOwnRecord(t *testing.T) {
+	f := newIdentityFixture(t, "Bob", "bob@example.invalid")
+	f.record(t, machineRecord, aliceRecord)
+	f.record(t, f.repoRecord(t), bobRecord)
+	code, out := f.runPreCommit(t)
+	mustPass(t, code, out)
+
+	f = newIdentityFixture(t, "Alice", "alice@example.invalid")
+	f.record(t, machineRecord, aliceRecord)
+	rel := f.repoRecord(t)
+	f.record(t, rel, bobRecord)
+	code, out = f.runPreCommit(t)
+	mustBlockNaming(t, code, out, rel, "bob@example.invalid")
+}
+
+func TestIdentityGateFailsClosedOnARecordItCannotTrust(t *testing.T) {
+	for name, content := range map[string]string{
+		"malformed":    `{"Name": "Alice", "Email": "alice@example.invalid"}`,
+		"empty values": `{"name": "", "email": ""}`,
+	} {
+		t.Run(name, func(t *testing.T) {
+			f := newIdentityFixture(t, "Alice", "alice@example.invalid")
+			f.record(t, machineRecord, content)
+			code, out := f.runPreCommit(t)
+			mustBlockNaming(t, code, out, machineRecord)
+		})
+	}
+
 	t.Run("unreadable", func(t *testing.T) {
 		if os.Geteuid() == 0 {
 			t.Skip("running as root: file modes do not deny reads")
 		}
-		repo := newPinnedRepo(t, "Alice", "alice@example.invalid", matchingPin)
-		pin := filepath.Join(repo, filepath.FromSlash(identityPinPath))
-		if err := os.Chmod(pin, 0o000); err != nil {
+		f := newIdentityFixture(t, "Alice", "alice@example.invalid")
+		path := f.record(t, machineRecord, aliceRecord)
+		if err := os.Chmod(path, 0o000); err != nil {
 			t.Fatal(err)
 		}
-		t.Cleanup(func() { _ = os.Chmod(pin, 0o644) })
-		code, out := runPreCommit(t, repo)
-		if code == 0 {
-			t.Fatalf("pre-commit passed with a pin it could not open:\n%s", out)
+		code, out := f.runPreCommit(t)
+		mustBlockNaming(t, code, out, machineRecord)
+	})
+
+	t.Run("symlinked record", func(t *testing.T) {
+		f := newIdentityFixture(t, "Alice", "alice@example.invalid")
+		target := f.record(t, "elsewhere.json", aliceRecord)
+		link := filepath.Join(f.home, filepath.FromSlash(machineRecord))
+		if err := os.MkdirAll(filepath.Dir(link), 0o700); err != nil {
+			t.Fatal(err)
 		}
+		if err := os.Symlink(target, link); err != nil {
+			t.Fatal(err)
+		}
+		code, out := f.runPreCommit(t)
+		mustBlockNaming(t, code, out, machineRecord)
 	})
 }
 
-func TestIdentityGatePassesWhenTheRepositoryHasNoPin(t *testing.T) {
-	// No pin is the check declining to have an opinion, which is what makes the
-	// gate safe to carry in a repository that has not adopted one. It is also
-	// why the pin and the gate have to be reasoned about as one unit: a green
-	// run before the pin lands proves nothing about the gate.
-	repo := newPinnedRepo(t, "Carol", "carol@example.invalid", "")
-	code, out := runPreCommit(t, repo)
-	if code != 0 {
-		t.Fatalf("pre-commit refused a commit in a repository with no identity pin (exit %d):\n%s", code, out)
+func TestIdentityGateSaysSoWhenThereIsNoRecord(t *testing.T) {
+	// No record is a person who has not been asked yet: a contributor on a fresh
+	// clone must be able to commit, and must be told nothing was checked.
+	f := newIdentityFixture(t, "Carol", "carol@example.invalid")
+	code, out := f.runPreCommit(t)
+	mustPass(t, code, out)
+	if !strings.Contains(out, "identity was not checked") {
+		t.Errorf("the hook skipped the identity check without saying so:\n%s", out)
 	}
+}
+
+func TestIdentityGateIgnoresAnIdentityTheRepositoryCommits(t *testing.T) {
+	// One person's identity in a shared file tells every other contributor to
+	// commit as them.
+	f := newIdentityFixture(t, "Bob", "bob@example.invalid")
+	dir := filepath.Join(f.repo, ".abcd", "config")
+	if err := os.MkdirAll(dir, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(dir, "identity.json"), []byte(aliceRecord), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	code, out := f.runPreCommit(t)
+	mustPass(t, code, out)
 }

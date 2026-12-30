@@ -156,37 +156,67 @@ if [ -z "$toplevel" ]; then
 fi
 cd "$toplevel"
 
-# --- iss-62 identity gate ---------------------------------------------------
-# Refuse a commit whose author identity diverges from the committed pin
-# (.abcd/config/identity.json). Self-contained (no binary dependency) so the
-# guard holds even before abcd is built or on PATH, and can't be broken by a
-# stale abcd. Runs FIRST — the name-guard below early-exits when no banlist is
-# present, which must not skip this check. No-op ONLY when the repo has no pin.
+# --- identity gate ----------------------------------------------------------
+# Refuse a commit whose author or committer diverges from the identity this
+# person recorded on this machine. Nothing in the repository names who may commit
+# to it: the record is ~/.abcd.noindex/identity/<root commit>.json for this
+# repository, else ~/.abcd.noindex/identity.json for every other one, the two
+# files `abcd ahoy --identity` reads. Self-contained (no binary dependency) so the
+# gate holds where abcd is not on the pinned PATH. Runs FIRST: the name guard
+# below may be inactive, which must not skip this check.
 #
-# FAIL CLOSED: a pin that is present but that this shell cannot read (empty
-# value, or non-lowercase / non-canonical JSON keys the sed does not match)
-# BLOCKS the commit rather than falling through. The Go check
-# (`abcd ahoy identity-check`) enforces such pins directly; this shell guard is
-# deliberately stricter — it never permits an unverified identity. Keep the two
-# in the same fail-closed direction (see identity_test.go / the shell hook test).
-identity_pin=".abcd/config/identity.json"
-if [ -f "$identity_pin" ]; then
-  want_name=$(sed -n 's/.*"name"[[:space:]]*:[[:space:]]*"\([^"]*\)".*/\1/p' "$identity_pin" | head -n1)
-  want_email=$(sed -n 's/.*"email"[[:space:]]*:[[:space:]]*"\([^"]*\)".*/\1/p' "$identity_pin" | head -n1)
-  if [ -z "$want_name" ] || [ -z "$want_email" ]; then
-    echo "pre-commit: BLOCKED — $identity_pin is present but its name/email could not be read (fail closed)." >&2
-    echo "            check the pin's JSON (lowercase \"name\"/\"email\", both non-empty), or run: abcd ahoy identity-check" >&2
-    exit 1
-  fi
-  have_name=$(git config user.name || true)
-  have_email=$(git config user.email || true)
-  if [ "$have_name" != "$want_name" ] || [ "$have_email" != "$want_email" ]; then
-    echo "pre-commit: BLOCKED — git identity \"$have_name <$have_email>\" does not match the pinned \"$want_name <$want_email>\" ($identity_pin)." >&2
-    echo "            fix: git config user.name \"$want_name\" && git config user.email \"$want_email\"" >&2
-    exit 1
+# The identities come from `git var`, not `git config`: GIT_AUTHOR_* and
+# GIT_COMMITTER_* outrank the configuration, and what the commit will carry is
+# what has to match.
+#
+# FAIL CLOSED: a record that is present but cannot be trusted or read (a symlink,
+# another account's file, an empty value, keys the sed does not match) BLOCKS.
+# With NO record the commit goes through and one line says nothing was checked.
+identity_home="${HOME:-}/.abcd.noindex"
+identity_record=""
+identity_label=""
+if [ -n "${HOME:-}" ]; then
+  for root in $(git rev-list --max-parents=0 HEAD 2>/dev/null || true); do
+    if [ -e "$identity_home/identity/$root.json" ] || [ -L "$identity_home/identity/$root.json" ]; then
+      identity_record="$identity_home/identity/$root.json"
+      identity_label=".abcd.noindex/identity/$root.json"
+      break
+    fi
+  done
+  if [ -z "$identity_record" ] && { [ -e "$identity_home/identity.json" ] || [ -L "$identity_home/identity.json" ]; }; then
+    identity_record="$identity_home/identity.json"
+    identity_label=".abcd.noindex/identity.json"
   fi
 fi
-# --- end iss-62 identity gate -----------------------------------------------
+if [ -z "$identity_record" ]; then
+  echo "pre-commit: no identity record on this machine, so the commit identity was not checked; record yours with: abcd ahoy install" >&2
+else
+  if [ -L "$identity_home" ] || [ -L "$identity_home/identity" ] || [ -L "$identity_record" ] || [ ! -f "$identity_record" ] || [ ! -O "$identity_record" ]; then
+    echo "pre-commit: BLOCKED — ~/$identity_label is not a regular file of yours reached without a symlink, so it cannot vouch for an identity (fail closed)." >&2
+    exit 1
+  fi
+  want_name=$(sed -n 's/.*"name"[[:space:]]*:[[:space:]]*"\([^"]*\)".*/\1/p' "$identity_record" 2>/dev/null | head -n1 || true)
+  want_email=$(sed -n 's/.*"email"[[:space:]]*:[[:space:]]*"\([^"]*\)".*/\1/p' "$identity_record" 2>/dev/null | head -n1 || true)
+  if [ -z "$want_name" ] || [ -z "$want_email" ]; then
+    echo "pre-commit: BLOCKED — ~/$identity_label is present but its name/email could not be read (fail closed)." >&2
+    echo "            check its JSON (lowercase \"name\"/\"email\", both non-empty), or run: abcd ahoy --identity" >&2
+    exit 1
+  fi
+  for role in author committer; do
+    case $role in
+      author) ident=$(git var GIT_AUTHOR_IDENT 2>/dev/null || true) ;;
+      *) ident=$(git var GIT_COMMITTER_IDENT 2>/dev/null || true) ;;
+    esac
+    # "Name <email> seconds zone": everything through the closing bracket.
+    ident="${ident%>*}>"
+    if [ "$ident" != "$want_name <$want_email>" ]; then
+      echo "pre-commit: BLOCKED — the $role \"$ident\" does not match \"$want_name <$want_email>\", the identity recorded in ~/$identity_label." >&2
+      echo "            fix: git config user.name \"$want_name\" && git config user.email \"$want_email\", and unset any GIT_AUTHOR_*/GIT_COMMITTER_* override" >&2
+      exit 1
+    fi
+  done
+fi
+# --- end identity gate --------------------------------------------------------
 
 # --- itd-74 private name guard ----------------------------------------------
 
@@ -203,7 +233,7 @@ format_decl="# abcd-banlist: keyed"
 # per-file escape but an off switch.
 example_marker="# abcd-banlist-example"
 tab=$'\t'
-bom=$'\xef\xbb\xbf'
+bom=$(printf '\357\273\277')
 
 # --- itd-150: the linked-worktree fallback ----------------------------------
 # The local tier is PER-WORKTREE and gitignored, so a checkout made with

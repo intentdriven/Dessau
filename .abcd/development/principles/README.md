@@ -30,6 +30,8 @@ AGENTS.md.
   or defer it out loud on the record.
 - [The user's directory is theirs](the-users-directory-is-theirs.md) — scratch
   goes in the tiers set aside for it.
+- [Every claim has one home](every-claim-has-one-home.md) — write it once and
+  point at it from everywhere else.
 
 ## Reading one
 

@@ -3,10 +3,13 @@
 ## The rule
 
 > The user's directory is theirs: a tool never creates directories beside the
-> user's projects or anywhere the user did not hand over; session and agent
-> scratch (a worktree, a verifier's copy, an export) goes under ~/.abcd.noindex/ keyed
-> on the root-commit SHA, or the checkout's .abcd/.work.local/ tier — see
-> .abcd/development/principles/the-users-directory-is-theirs.md.
+> user's projects or anywhere the user did not hand over; a worktree goes
+> under ~/.abcd.noindex/worktrees/ keyed on the root-commit SHA, and a
+> verifier's copy goes outside every working tree, in a directory of its own
+> under ~/.abcd.noindex/ keyed on the root-commit SHA that its agent makes for
+> itself, never in the host's shared scratchpad, not even for one turn; other
+> scratch, an export for instance, may go in the checkout's .abcd/.work.local/
+> tier — see .abcd/development/principles/the-users-directory-is-theirs.md.
 
 ## Why
 
@@ -36,10 +39,13 @@ Records drawn on: `iss-2609081427104462`, the `.abcd/work/DECISIONS.md` line of
 
 ## How to apply here
 
-- Agent worktrees live under `.claude/worktrees/`, which is gitignored and
-  which every full-tree scan skips through the shared walker in
-  `internal/archtest`. A new scan uses that walker rather than its own
-  `WalkDir`.
+- Agent worktrees live under `~/.abcd.noindex/worktrees/`, keyed on the
+  root-commit SHA, outside every checkout. A tool that still puts one under
+  `.claude/worktrees/` does not change a test's answer: every full-tree scan
+  skips dot-directories through the shared walker in `internal/archtest`, and
+  a new scan uses that walker rather than its own `WalkDir`.
+- A verifier's copy goes in a directory its agent makes for itself under
+  `~/.abcd.noindex/`, and is removed by its exact path.
 - Logs, traces, handover notes and scratch output go under
   `.abcd/.work.local/`; notes about the abcd tooling go to
   `.abcd/.work.local/for_abcd/`. Nothing runtime is written into a tracked
