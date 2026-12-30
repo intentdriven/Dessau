@@ -186,14 +186,17 @@ Swift client build only there.
   committed record (decisions in `decisions/`, promoted to MADR ADRs as
   `decisions/adrs/NNNN-title.md` when architecture-shaping; dated plans and
   research notes as `YYYY-MM-DD-topic.md`). `.abcd/work/` is committed shared
-  working state: `CONTEXT.md` (orientation for a fresh session), `DECISIONS.md`
-  (append-only, one dated line per decision), `issues/` (the issue ledger —
-  folder membership is the status signal). `.abcd/.work.local/` is gitignored,
+  working state: `CONTEXT.md` (orientation for a fresh session), `decisions/`
+  (one file per decision), `issues/` (the issue ledger — folder membership is
+  the status signal). `.abcd/.work.local/` is gitignored,
   per-machine ephemera: `NEXT.md` handover, `scratch/`, `logs/` — runtime
   artefacts (logs, traces, scratch output) go here, never in tracked
   directories.
-- **Decisions:** one dated line in `.abcd/work/DECISIONS.md` at the time the
-  decision is made; promote architecture-shaping ones to an ADR. An ADR is
+- **Decisions:** one file each in `.abcd/work/decisions/`, recorded with
+  `abcd decide "<text>"` at the time the decision is made and never edited
+  after; a correction is a new decision. `.abcd/work/DECISIONS.md` is frozen
+  earlier history: read it, add nothing to it. Promote architecture-shaping
+  decisions to an ADR. An ADR is
   never edited once ratified: a change of mind is a new ADR that supersedes it,
   linked in both directions, and the old one changes only its status fields.
 - **Pre-1.0 means no migration code.** Breaking changes to `config.json`, the
