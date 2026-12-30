@@ -54,6 +54,12 @@ GitHub release notes.
 
 ### Fixed
 
+- **Dessau Chat shows a fast model's answer when it is ready.** `impact: fix`.
+  A thinking model that streams hundreds of words a second got ahead of the
+  chat window, which read every byte and redrew for every word in turn, so
+  Bob saw "Thinking…" for seconds after the server had finished. The client
+  now reads the stream beside the window and shows what has arrived a few
+  times a second (iss-2612301516287826).
 - **A client's request no longer waits behind the tool-call check.** `impact: fix`.
   When Bob's request arrives on a model while Dessau is asking it whether it
   can call tools, the check stops and lets the model go at once, and asks

@@ -35,18 +35,6 @@ enum Answerer: Equatable {
     }
 }
 
-/// What a backend says while it answers.
-enum ReplyEvent {
-    /// The server is loading the model; nothing has been generated yet.
-    case loading
-    /// Reply text. `replaces` says whether this is the whole text so far (the
-    /// Mac's model streams snapshots) or a chunk to append (a server streams
-    /// deltas).
-    case text(String, replaces: Bool)
-    /// A thinking model's reasoning, always a chunk to append.
-    case reasoning(String)
-}
-
 /// One answerer. `reply` runs to completion or throws; cancellation of the
 /// surrounding task is how a reply is stopped.
 protocol ChatBackend {
@@ -279,74 +267,9 @@ struct ServerBackend: ChatBackend {
             }
             throw BackendMessage(text: "Server returned HTTP \(http.statusCode).")
         }
-        // Assemble SSE lines from the raw byte stream under hard caps, rather
-        // than using bytes.lines: a hostile or broken server can stream an
-        // unbounded body with no newline, and bytes.lines would buffer it
-        // without limit. maxLineBytes bounds a single line; maxTotalBytes
-        // bounds the whole response.
-        let maxLineBytes = 1 << 20   // 1 MiB per SSE line
-        let maxTotalBytes = 64 << 20 // 64 MiB per response
-        var lineBuf = [UInt8]()
-        var total = 0
-
-        // An SSE comment, stripped of its colon and the optional space after
-        // it. Both spellings of the loading marker are the same comment.
-        func comment(_ line: String) -> String {
-            String(line.dropFirst()).trimmingCharacters(in: .whitespaces)
-        }
-        let loadingMarker = comment(modelLoadingComment)
-
-        // Returns true at the end of the stream.
-        func handle(_ line: String) -> Bool {
-            // A line beginning with a colon is a comment, which the SSE format
-            // says to ignore. Exactly one is not ignored: the load marker. A
-            // bare ":" keep-alive passes without touching anything.
-            if line.hasPrefix(":") {
-                if comment(line).hasPrefix(loadingMarker) { deliver(.loading) }
-                return false
-            }
-            guard line.hasPrefix("data:") else { return false }
-            var payload = String(line.dropFirst(5))
-            if payload.hasPrefix(" ") { payload.removeFirst() }
-            if payload == "[DONE]" { return true }
-            guard let d = payload.data(using: .utf8),
-                  let chunk = try? JSONDecoder().decode(StreamChunk.self, from: d),
-                  let delta = chunk.choices.first?.delta else { return false }
-            if let c = delta.content, !c.isEmpty { deliver(.text(c, replaces: false)) }
-            if let r = delta.reasoning ?? delta.reasoning_content, !r.isEmpty {
-                deliver(.reasoning(r))
-            }
-            return false
-        }
-
-        for try await b in bytes {
-            try Task.checkCancellation()
-            total += 1
-            if total > maxTotalBytes {
-                throw BackendMessage(text: "Response exceeded \(maxTotalBytes >> 20) MB — stopped.")
-            }
-            if b == 0x0A { // LF: end of an SSE line
-                if let line = String(bytes: lineBuf, encoding: .utf8), handle(line) { break }
-                lineBuf.removeAll(keepingCapacity: true)
-                continue
-            }
-            if b == 0x0D { continue } // ignore CR so CRLF is handled
-            // Past the per-line cap, drop bytes until the next newline rather
-            // than buffer an unbounded line.
-            if lineBuf.count < maxLineBytes { lineBuf.append(b) }
-        }
+        // Read off the main actor and handed over a few times a second
+        // (ReplyStream.swift), so a fast model never outruns the window.
+        try await deliverReply(
+            from: bytes, through: ReplyParser(loadingComment: modelLoadingComment), deliver: deliver)
     }
-}
-
-/// One streamed chunk from /v1/chat/completions with stream=true.
-struct StreamChunk: Decodable {
-    struct Choice: Decodable {
-        struct Delta: Decodable {
-            let content: String?
-            let reasoning: String?
-            let reasoning_content: String?
-        }
-        let delta: Delta
-    }
-    let choices: [Choice]
 }
