@@ -3,12 +3,13 @@
 ## The rule
 
 > Pre-existing is not a defence: a defect confirmed while doing other work is
-> fixed, or deferred OUT LOUD as a recorded decision naming the finding and the
-> reason — never filed and stepped over, and never carried past a release about
-> that class of defect. The release cut refuses on a major/critical record
-> captured since the anchor tag and still open; the recorded deferral
-> (`deferred_after` + `deferral_reason` on the record) is the only way past —
-> see .abcd/development/principles/pre-existing-is-not-a-defence.md.
+> fixed, or deferred OUT LOUD as a recorded decision naming the finding and
+> the reason — never filed and stepped over, and never carried past a release
+> about that class of defect. The release cut refuses on a major/critical
+> record captured, raised to that grade or reopened since the anchor tag and
+> still open; the recorded deferral (`deferred_after` + `deferral_reason` on
+> the record) is the only way past — see
+> .abcd/development/principles/pre-existing-is-not-a-defence.md.
 
 ## Why
 
