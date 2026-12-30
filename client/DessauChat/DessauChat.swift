@@ -271,19 +271,14 @@ final class AppModel: ObservableObject {
     private var residencyTask: Task<Void, Never>?
 
     init() {
-        // One session for the whole app, carrying the delegate that answers the
-        // two TLS challenges a paired connection raises. URLSession.shared
-        // takes no delegate at all, which is why nothing here uses it any more.
-        let pinning = PinningDelegate()
-        self.pinning = pinning
-        self.session = pinning.makeSession()
+        let known = PairingStore.read()
+        pairedServer = known
+        connections = ServerConnections(pin: known?.pinnedSPKI)
         if let legacy = UserDefaults.standard.string(forKey: "apiKey"), !legacy.isEmpty {
             Keychain.write(legacy)
             UserDefaults.standard.removeObject(forKey: "apiKey")
         }
         apiKey = Keychain.read()
-        pairedServer = PairingStore.read()
-        pinning.pinnedSPKI = pairedServer?.pinnedSPKI
         load()
         if conversations.isEmpty {
             let c = Conversation()
@@ -478,11 +473,13 @@ final class AppModel: ObservableObject {
     /// else: it is not about the API key.
     var pairedHere: Bool { paired != nil }
 
-    /// The session every request goes through. One session, not one per
-    /// request: a session retains its delegate until it is invalidated, and the
-    /// delegate is what answers both TLS challenges.
-    let session: URLSession
-    let pinning: PinningDelegate
+    /// Not one session per request: a session retains its delegate until it is
+    /// invalidated, and the delegate is what answers both TLS challenges.
+    private let connections: ServerConnections
+
+    /// The session for the server in front of the user. A paired server is held
+    /// to its key; for any other the system judges the certificate.
+    private var session: URLSession { (pairedHere ? connections.paired : nil) ?? connections.open }
 
     /// Pair with the server this client is pointed at.
     ///
@@ -493,6 +490,14 @@ final class AppModel: ObservableObject {
     /// never the fingerprint in the pairing answer, which arrived over a plain
     /// port anything on the network can answer on.
     func pair(as name: String) async throws {
+        // The server paired with is the one in front of the person now. The
+        // address can change while a server takes its time to answer, and so can
+        // the pairing: what a late answer brings must not become a pairing with
+        // another server, nor replace a newer one.
+        let origin = serverOrigin
+        let pairing = connections.beginPairing()
+        func overtaken() -> Bool { serverOrigin != origin || !connections.mayFinish(pairing) }
+
         // `makeKey` throws rather than returning nil when the Secure Enclave
         // refuses for a reason that is not this build's signature, so the
         // reason reaches the sheet instead of a quieter key
@@ -502,20 +507,28 @@ final class AppModel: ObservableObject {
               let spki = spkiOf(pub)
         else { throw PairingError.noKey }
 
-        guard let url = URL(string: serverOrigin + "/pair") else { throw PairingError.noKey }
+        guard let url = URL(string: origin + "/pair") else { throw PairingError.noKey }
         var req = URLRequest(url: url)
         req.httpMethod = "POST"
-        req.timeoutInterval = 30
         req.setValue("application/json", forHTTPHeaderField: "Content-Type")
         req.httpBody = try JSONEncoder().encode(
             PairRequest(name: name, public_key: spki.base64EncodedString()))
 
-        let (data, resp) = try await session.data(for: req)
+        let asking = PinningDelegate(.system).makeSession(limit: 30)
+        defer { asking.finishTasksAndInvalidate() }
+        let (data, resp): (Data, URLResponse)
+        do {
+            (data, resp) = try await asking.data(for: req)
+        } catch {
+            if let why = refusedCertificate(error) { throw PairingError.refused(why) }
+            throw error
+        }
         guard let http = resp as? HTTPURLResponse else { throw PairingError.badAnswer }
         guard http.statusCode == 200 else {
             throw PairingError.refused(refusedRedirect(http) ?? serverMessage(in: data)
                 ?? "That server refused the pairing request.")
         }
+        guard !overtaken() else { throw PairingError.overtaken }
         guard let answer = try? JSONDecoder().decode(PairAnswer.self, from: data),
               let der = Data(base64Encoded: answer.leaf),
               PairingStore.store(leaf: der)
@@ -523,7 +536,7 @@ final class AppModel: ObservableObject {
 
         // The pin comes from a handshake this client made, and from nothing a
         // server or a Bonjour record told it.
-        var record = PairedServer(origin: serverOrigin, tlsPort: answer.tls_port,
+        var record = PairedServer(origin: origin, tlsPort: answer.tls_port,
                                   pinnedSPKI: "", name: answer.name,
                                   clientSPKI: spkiFingerprint(spki),
                                   leafDER: answer.leaf)
@@ -533,30 +546,22 @@ final class AppModel: ObservableObject {
             PairingStore.removeLeaf(der)
             throw PairingError.noHandshake
         }
-        // Learning a pin means having none for the length of one handshake. The
-        // pin in force is put back on every way out of here that does not set a
-        // new one: leaving the delegate unpinned would make the next connection
-        // to an already-paired server accept any certificate at all
-        // (iss-2609190100212365).
-        let previous = pinning.pinnedSPKI
-        pinning.pinnedSPKI = nil
-        // And forget whatever handshake was last seen, or a probe that never
-        // completes one leaves the fingerprint of the PREVIOUS server standing
-        // — which would write a pairing for this server holding that one's key,
-        // and show it under "That server's key", which is the one human
-        // comparison the whole design rests on (iss-2609190110244227).
-        pinning.forgetLastPresented()
-        var reached = false
-        if let (_, response) = try? await session.data(from: probe) {
-            reached = (response as? HTTPURLResponse) != nil
-        }
-        guard reached, let presented = pinning.lastPresentedSPKI else {
-            pinning.pinnedSPKI = previous
+        // The pin in force is not touched until there is a new one to set
+        // (iss-2609190100212365), and the key comes from a handshake made for
+        // this alone: one that never happens teaches nothing, or this would
+        // write a pairing holding another server's key and show it under "That
+        // server's key", which is the one human comparison the whole design
+        // rests on (iss-2609190110244227).
+        guard let presented = await ServerConnections.learnKey(from: probe) else {
             PairingStore.removeLeaf(der)
             throw PairingError.noHandshake
         }
+        guard !overtaken() else {
+            PairingStore.removeLeaf(der)
+            throw PairingError.overtaken
+        }
         record.pinnedSPKI = presented
-        pinning.pinnedSPKI = presented
+        connections.hold(to: presented)
         PairingStore.write(record)
         pairedServer = record
     }
@@ -565,7 +570,7 @@ final class AppModel: ObservableObject {
     func unpair() {
         PairingStore.forget()
         pairedServer = nil
-        pinning.pinnedSPKI = nil
+        connections.hold(to: nil)
     }
 
     private func serverMessage(in data: Data) -> String? {
@@ -656,7 +661,8 @@ final class AppModel: ObservableObject {
             }
         } catch {
             connected = false
-            status = "Could not reach \(serverHost). Is the server running and on the same network?"
+            status = refusedCertificate(error)
+                ?? "Could not reach \(serverHost). Is the server running and on the same network?"
         }
     }
 
@@ -780,7 +786,8 @@ final class AppModel: ObservableObject {
         } catch is CancellationError {
             if current()?.text.isEmpty == true { edit { $0.text = "⏹ Stopped." } }
         } catch {
-            edit { $0.text += (($0.text.isEmpty ? "" : "\n") + "⚠️ " + error.localizedDescription) }
+            let why = refusedCertificate(error) ?? error.localizedDescription
+            edit { $0.text += (($0.text.isEmpty ? "" : "\n") + "⚠️ " + why) }
         }
     }
 

@@ -66,6 +66,23 @@ GitHub release notes.
   whole conversation, without a word. It now sends nothing there and says so,
   naming the address where it is a plain one, so Bob can decide whether to
   enter it. The API key was not passed on (iss-2612302115562594).
+- **Dessau Chat checks an `https` server's certificate when it is not paired.** `impact: fix`.
+  The client accepted any certificate from a server it was not paired with, so
+  something on Bob's network could answer in the server's place and read the
+  conversation, and the API key if one was entered for that address. It now
+  accepts only a certificate the device trusts, and says so when it refuses
+  one. A server accepted for a pairing that then failed, or that was forgotten,
+  is no longer let in on the strength of it; until now it could be, for as long
+  as the app stayed open. Everyday use of a paired server was not affected. A
+  server with a certificate of its own making has to be paired with, or its
+  certificate trusted on the device first (iss-2612302248130949).
+- **Dessau Chat pairs only with the server it began pairing with.** `impact: fix`.
+  If Bob changed the server address while a pairing was still waiting for an
+  answer, the client could save the wrong server's key under the new address,
+  and later conversations could go to that server. A pairing left waiting could
+  also finish after a newer one and replace its key, even once Bob had compared
+  it. Such a pairing is now given up, and none waits longer than 30 seconds for
+  an answer (iss-2612302304454660, iss-2612302312574099).
 - **A client's request no longer waits behind the tool-call check.** `impact: fix`.
   When Bob's request arrives on a model while Dessau is asking it whether it
   can call tools, the check stops and lets the model go at once, and asks

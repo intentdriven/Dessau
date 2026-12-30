@@ -237,8 +237,8 @@ struct ServerBackend: ChatBackend {
     /// Builds an authenticated request for a path under the API base, or nil
     /// when the stored address is not one a request may be sent to.
     let request: (String) -> URLRequest?
-    /// The app's one session. It carries the delegate that answers the server
-    /// trust and client certificate challenges a paired connection raises;
+    /// The app's session for this server. It carries the delegate that answers the
+    /// server trust and client certificate challenges a paired connection raises;
     /// URLSession.shared takes no delegate, so a paired request sent through it
     /// would be refused at the handshake with nothing to explain it.
     let session: URLSession

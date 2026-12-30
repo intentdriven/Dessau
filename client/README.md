@@ -214,6 +214,8 @@ you to approve the first time the picker looks for a server.
   answer is shown when it is ready.
 - `DessauChat/Redirects.swift` — what the client says when a server points it to
   another address, which it never follows.
+- `DessauChat/Pairing.swift` — the pairing with a server, and which certificate
+  the client accepts: the paired server's own, or else one the device trusts.
 - `DessauChat/Discovery.swift` — what both clients know about the local
   network: the service type, the browse, and resolving the server a person
   picked to an address, all on the Network framework.

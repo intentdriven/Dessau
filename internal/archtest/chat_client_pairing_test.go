@@ -97,21 +97,11 @@ func TestTheClientAttemptsTheEnclaveAndFallsBack(t *testing.T) {
 func TestTheClientPinsWhatTheHandshakePresented(t *testing.T) {
 	src := clientSources(t, repoRootDir(t))
 	app := src["DessauChat.swift"]
-	// The reading has to be of THIS handshake. The delegate's last-presented
-	// fingerprint is shared state, so a probe that never completes a handshake
-	// would otherwise leave the previous server's key standing and be pinned
-	// for this one (iss-2609190110244227).
-	if !strings.Contains(app, "pinning.forgetLastPresented()") {
-		t.Error("pairing does not clear the last handshake before the one it learns its pin from, so a " +
-			"probe that never connects pins whatever the previous connection presented")
-	}
-	if !strings.Contains(app, "guard reached,") {
-		t.Error("pairing does not require its probe to have reached the server, so a failed probe is " +
-			"indistinguishable from one that succeeded")
-	}
-	if !strings.Contains(app, "pinning.lastPresentedSPKI") {
-		t.Error("pairing does not record what the handshake presented, so the pin comes from somewhere it " +
-			"can be told rather than from somewhere it can be seen")
+	// The reading has to be of THIS handshake, made for the purpose
+	// (iss-2609190110244227). client/tests/certificates.sh checks that a server
+	// that does not answer teaches nothing.
+	if !strings.Contains(app, "guard let presented = await ServerConnections.learnKey(from: probe) else {") {
+		t.Error("pairing does not take its pin from a handshake of its own with the address it pairs with")
 	}
 	if strings.Contains(app, "pinnedSPKI = answer.fingerprint") {
 		t.Error("the client pins the fingerprint the pairing answer carried — that answer came over the " +
@@ -222,24 +212,19 @@ func swiftFunctionBody(src, signature string) (string, bool) {
 	return "", false
 }
 
-// Learning a pin means having none for the length of one handshake. The pin in
-// force has to be put back on every way out of pairing that does not set a new
-// one, or a failed pairing leaves an already-paired client accepting any
-// certificate until the app is relaunched (iss-2609190100212365).
-func TestAFailedPairingRestoresThePinItCleared(t *testing.T) {
+// The pin in force is not touched until there is a new one to set, so a pairing
+// that does not finish leaves the paired server held to its key
+// (iss-2609190100212365).
+func TestAFailedPairingLeavesThePinAlone(t *testing.T) {
 	app := clientSources(t, repoRootDir(t))["DessauChat.swift"]
 	body, ok := swiftFunctionBody(app, "func pair(as name: String) async throws {")
 	if !ok {
 		t.Fatal("the client's pairing flow is gone")
 	}
-	if !strings.Contains(body, "pinning.pinnedSPKI = nil") {
-		t.Skip("pairing no longer clears the pin, so there is nothing to restore")
-	}
-	cleared := strings.Count(body, "pinning.pinnedSPKI = nil")
-	restored := strings.Count(body, "pinning.pinnedSPKI = previous")
-	if restored < cleared {
-		t.Errorf("pairing clears the pin %d time(s) and restores it %d time(s); a path out that does "+
-			"neither leaves this client accepting any certificate", cleared, restored)
+	learn := strings.Index(body, "ServerConnections.learnKey(")
+	hold := strings.Index(body, "connections.hold(to: presented)")
+	if learn < 0 || hold < learn || strings.Count(body, "connections.hold(") != 1 {
+		t.Error("pairing does not change the pin once, after it has learned the new one")
 	}
 	// And the certificate is not left in the keychain by a pairing that did
 	// not finish (iss-2609190100217781).

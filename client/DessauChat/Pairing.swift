@@ -307,49 +307,64 @@ enum PairingStore {
     }
 }
 
+/// Whose certificate a session accepts. It is fixed when the session is made and
+/// never changes: a session asks its delegate only when a handshake raises a
+/// challenge, so a server accepted once is not judged again while a connection
+/// stays open or a TLS session is resumed.
+nonisolated enum ServerTrust: Sendable {
+    /// What this device trusts, as in a browser: a server not paired with.
+    case system
+    /// This key and no other: the paired server.
+    case pinned(String)
+    /// Whatever the server presents: the one moment of trust in this design, and
+    /// the moment the docs page is about. Only for `ServerConnections.learnKey`.
+    case learning
+}
+
 /// The URLSession delegate that makes a paired connection what it claims to be.
 ///
 /// Two challenges, and the first is the one App Transport Security cannot
 /// answer. ATS pinning cannot LOOSEN trust, so `NSPinnedDomains` can never
 /// accept a self-signed leaf; the delegate route is the sanctioned one, and the
-/// SPKI comparison is the gate. The system's own trust evaluation is never
-/// consulted — it would refuse this certificate in any case, and a design that
-/// asked it and then ignored the answer would be a check nobody could read.
-/// The two fields are read and written from URLSession's own queue as well as
-/// from the app, so they are behind a lock rather than on an actor: the
-/// delegate has to answer synchronously, and a hop to the main actor inside a
-/// TLS handshake is a hang waiting for a busy app.
+/// SPKI comparison is the gate. For the paired server the system's own trust
+/// evaluation is never consulted — it would refuse this certificate in any case,
+/// and a design that asked it and then ignored the answer would be a check
+/// nobody could read. For any other server it is the only judge.
+///
+/// The learned key is written from URLSession's own queue and read from the app,
+/// so it is behind a lock rather than on an actor: the delegate has to answer
+/// synchronously, and a hop to the main actor inside a TLS handshake is a hang
+/// waiting for a busy app.
 nonisolated final class PinningDelegate: NSObject, URLSessionDelegate, URLSessionTaskDelegate, @unchecked Sendable {
+    private let trust: ServerTrust
     private let lock = NSLock()
-    private var _pinnedSPKI: String?
-    private var _lastPresentedSPKI: String?
+    private var _learnedSPKI: String?
 
-    /// What this client pins, or nil while it is learning it — which is the one
-    /// moment of trust in this design, and the moment the docs page is about.
-    var pinnedSPKI: String? {
-        get { lock.withLock { _pinnedSPKI } }
-        set { lock.withLock { _pinnedSPKI = newValue } }
+    init(_ trust: ServerTrust) { self.trust = trust }
+
+    /// The key a `learning` session was shown, or nil when it made no handshake.
+    var learnedSPKI: String? { lock.withLock { _learnedSPKI } }
+
+    /// Keep the first key shown, and refuse a second one that differs: the key
+    /// learned has to be the key of the server that answered.
+    private func learns(_ presented: String) -> Bool {
+        lock.withLock {
+            if _learnedSPKI == nil { _learnedSPKI = presented }
+            return _learnedSPKI == presented
+        }
     }
 
-    /// The fingerprint the last handshake actually presented, so pairing can
-    /// record it and the user can compare it with the panel.
+    /// The one place a session is made, so that this delegate answers for all of
+    /// them. No response is cached: the system would otherwise hold on to a
+    /// permanent redirect and answer from it after the server has dropped it.
     ///
-    /// Read it with `takeLastPresented()` rather than here when it is about to
-    /// become a pin: this value is shared, and a stale reading of it is a
-    /// pairing for one server holding another's key.
-    var lastPresentedSPKI: String? { lock.withLock { _lastPresentedSPKI } }
-
-    /// Forget whatever handshake was last seen. Called before a handshake whose
-    /// result is about to become a pin, so that a handshake which never happens
-    /// cannot be mistaken for one that did (iss-2609190110244227).
-    func forgetLastPresented() { lock.withLock { _lastPresentedSPKI = nil } }
-
-    /// The app's one session: this delegate answers for it, and no response is
-    /// cached. The system would otherwise hold on to a permanent redirect and
-    /// answer from it after the server has dropped it.
-    func makeSession() -> URLSession {
+    /// A limit ends each request that many seconds after it began, whatever the
+    /// server does. A request's own timeout does not: it starts over with every
+    /// byte that arrives.
+    func makeSession(limit: TimeInterval? = nil) -> URLSession {
         let configuration = URLSessionConfiguration.default
         configuration.urlCache = nil
+        if let limit { configuration.timeoutIntervalForResource = limit }
         return URLSession(configuration: configuration, delegate: self, delegateQueue: nil)
     }
 
@@ -365,15 +380,31 @@ nonisolated final class PinningDelegate: NSObject, URLSessionDelegate, URLSessio
         completionHandler(nil)
     }
 
+    /// The same answer for the same challenge put the other way: for a streamed
+    /// request that opens a session's first connection, the system asks here and
+    /// never below, and without this it would judge the paired server itself.
+    func urlSession(
+        _ session: URLSession, task: URLSessionTask, didReceive challenge: URLAuthenticationChallenge,
+        completionHandler: @escaping (URLSession.AuthChallengeDisposition, URLCredential?) -> Void
+    ) {
+        urlSession(session, didReceive: challenge, completionHandler: completionHandler)
+    }
+
     func urlSession(
         _ session: URLSession,
         didReceive challenge: URLAuthenticationChallenge,
         completionHandler: @escaping (URLSession.AuthChallengeDisposition, URLCredential?) -> Void
     ) {
+        // A server this client is not paired with is the system's to judge, and
+        // is not shown the certificate that names this device to the paired one.
+        if case .system = trust {
+            completionHandler(.performDefaultHandling, nil)
+            return
+        }
         switch challenge.protectionSpace.authenticationMethod {
         case NSURLAuthenticationMethodServerTrust:
-            guard let trust = challenge.protectionSpace.serverTrust,
-                  let chain = SecTrustCopyCertificateChain(trust) as? [SecCertificate],
+            guard let presentedTrust = challenge.protectionSpace.serverTrust,
+                  let chain = SecTrustCopyCertificateChain(presentedTrust) as? [SecCertificate],
                   // The far end chooses what it sends, including nothing.
                   let leaf = chain.first,
                   let key = SecCertificateCopyKey(leaf),
@@ -383,17 +414,16 @@ nonisolated final class PinningDelegate: NSObject, URLSessionDelegate, URLSessio
                 return
             }
             let presented = spkiFingerprint(spki)
-            lock.withLock { _lastPresentedSPKI = presented }
-            guard let pinned = pinnedSPKI else {
-                // Pairing: this handshake is where the pin comes from.
-                completionHandler(.useCredential, URLCredential(trust: trust))
-                return
+            // A certificate that is not the pinned one is a refusal, and never
+            // an offer to pair again: re-pairing on a mismatch is the attacker's
+            // own recovery path.
+            let accepted = switch trust {
+            case .system: false
+            case .pinned(let pinned): presented == pinned
+            case .learning: learns(presented)
             }
-            // A certificate that is not the pinned one is a refusal with a
-            // reason, and never an offer to pair again: re-pairing on a
-            // mismatch is the attacker's own recovery path.
-            if presented == pinned {
-                completionHandler(.useCredential, URLCredential(trust: trust))
+            if accepted {
+                completionHandler(.useCredential, URLCredential(trust: presentedTrust))
             } else {
                 completionHandler(.cancelAuthenticationChallenge, nil)
             }
@@ -409,6 +439,77 @@ nonisolated final class PinningDelegate: NSObject, URLSessionDelegate, URLSessio
         default:
             completionHandler(.performDefaultHandling, nil)
         }
+    }
+}
+
+/// The sessions this client's requests go through: one for the paired server,
+/// and one for every other. They share no connection, so what one accepted is
+/// worth nothing to the other.
+final class ServerConnections {
+    /// For a server this client is not paired with.
+    let open = PinningDelegate(.system).makeSession()
+    /// For the paired server, or nil without a pairing.
+    private(set) var paired: URLSession?
+
+    /// Counts the pairings begun and the changes of the key held to.
+    private var turn = 0
+
+    init(pin: String?) { hold(to: pin) }
+
+    /// Begin a pairing, which gives up any other still waiting for its server.
+    func beginPairing() -> Int {
+        turn += 1
+        return turn
+    }
+
+    /// Whether this pairing may still be finished: no other has begun since, and
+    /// none was finished or forgotten. A server that holds back its answer could
+    /// otherwise replace a key the person has compared in the meantime.
+    func mayFinish(_ pairing: Int) -> Bool { pairing == turn }
+
+    /// Hold to this key from now on, or to none when a pairing is forgotten. A
+    /// new session every time: the old one still has connections made under the
+    /// old key. It finishes what it is doing and is closed a little later, not
+    /// at once: a request that has just picked it may not have started, and the
+    /// system answers a request on a closed session by ending the app.
+    func hold(to pin: String?) {
+        turn += 1
+        if let old = paired {
+            Task {
+                try? await Task.sleep(for: .seconds(10))
+                old.finishTasksAndInvalidate()
+            }
+        }
+        paired = pin.map { PinningDelegate(.pinned($0)).makeSession() }
+    }
+
+    /// The key the server at this address presents to a handshake made for the
+    /// purpose, or nil when it does not answer. The session is made for this one
+    /// request and thrown away with its connections, so accepting the server
+    /// here lets nothing else through, whether or not the pairing is finished.
+    static func learnKey(from probe: URL, limit: TimeInterval = 30) async -> String? {
+        let learner = PinningDelegate(.learning)
+        let session = learner.makeSession(limit: limit)
+        defer { session.invalidateAndCancel() }
+        guard let (_, response) = try? await session.data(from: probe), response is HTTPURLResponse
+        else { return nil }
+        return learner.learnedSPKI
+    }
+}
+
+/// The sentence for a request the system stopped over the server's certificate,
+/// or nil for any other failure. A paired server that shows the wrong key fails
+/// differently and is not told as this, which would advise pairing with it.
+nonisolated func refusedCertificate(_ error: Error) -> String? {
+    switch (error as? URLError)?.code {
+    case .serverCertificateUntrusted, .serverCertificateHasUnknownRoot,
+         .serverCertificateHasBadDate, .serverCertificateNotYetValid:
+        return "This device does not trust that server's certificate, so nothing was sent. "
+            + "Something else may be answering in the server's place. If it is your own Dessau server, "
+            + "enter its ordinary http address, pair with it in Settings, and compare the key shown there "
+            + "with the one on its control panel."
+    default:
+        return nil
     }
 }
 
@@ -437,6 +538,8 @@ enum PairingError: LocalizedError {
     case badAnswer
     case refused(String)
     case noHandshake
+    /// The address changed, or another pairing took this one's place.
+    case overtaken
 
     var errorDescription: String? {
         switch self {
@@ -445,6 +548,7 @@ enum PairingError: LocalizedError {
         case .badAnswer: return "That server answered the pairing request with something this client cannot use."
         case .refused(let why): return why
         case .noHandshake: return "This client could not reach that server over its secure port."
+        case .overtaken: return "The server address or the pairing changed before this pairing was finished, so it was not kept."
         }
     }
 }

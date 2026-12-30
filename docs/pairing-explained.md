@@ -35,6 +35,12 @@ looks right, including the lock beside the server's name. Nothing detects this.
 Comparing the fingerprint the client shows against the one on your control panel
 is what catches it, and it is the only thing that does.
 
+**A client that is not paired knows no server.** If you give the chat client an
+`https` address and do not pair, it accepts only a certificate the device it
+runs on already trusts, as a browser does, and otherwise says so and sends
+nothing. The one exception is the moment of pairing, and only for the server you
+are pairing with.
+
 **The ordinary port is still there.** Pairing adds a way in; it takes none away.
 Anything holding the shared API key still reaches your server on the ordinary
 port, and pairing does not change that. If the key has been shared more widely

@@ -13,6 +13,6 @@ trap 'rm -rf "$OUT"' EXIT
 
 xcrun swiftc -swift-version 6 -default-isolation MainActor -parse-as-library \
     -target arm64-apple-macos27.0 -o "$OUT/redirects" \
-    ../DessauChat/Pairing.swift ../DessauChat/Redirects.swift RedirectTests.swift
+    ../DessauChat/Pairing.swift ../DessauChat/Redirects.swift StandIn.swift RedirectTests.swift
 
 "$OUT/redirects"
