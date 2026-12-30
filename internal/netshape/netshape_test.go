@@ -16,6 +16,11 @@ import (
 	"testing"
 )
 
+// tunnelAddr is the address a private network gives this Mac in these tests.
+// No documentation range sits inside the shared address space the classifier
+// reads, so this is written once, waived, and named everywhere else.
+const tunnelAddr = "100.101.102.103" // abcd-lint:allow: RFC 6598 shared address space, the range the classifier is about
+
 // stubInterfaces makes Addrs read the given interface list instead of this
 // machine's, and restores the real enumeration afterwards. Every test
 // here drives a fixed list: the whole point of the injection is that the
@@ -48,56 +53,62 @@ func TestPrivateNetworkNeedsBothTheRangeAndATunnel(t *testing.T) {
 	}{
 		{
 			name:   "both halves",
-			ifaces: []Interface{iface("utun4", "100.101.102.103")},
-			ip:     "100.101.102.103",
+			ifaces: []Interface{iface("utun4", tunnelAddr)},
+			ip:     tunnelAddr,
 			want:   PrivateNetwork,
 		},
 		{
 			name:   "the range on a physical interface is ISP CGNAT",
-			ifaces: []Interface{iface("en0", "100.101.102.103")},
-			ip:     "100.101.102.103",
+			ifaces: []Interface{iface("en0", tunnelAddr)},
+			ip:     tunnelAddr,
 			want:   "",
 		},
 		{
 			name:   "a tunnel carrying an ordinary address is some other tunnel",
-			ifaces: []Interface{iface("utun0", "192.168.1.5")},
-			ip:     "192.168.1.5",
+			ifaces: []Interface{iface("utun0", "192.0.2.5")},
+			ip:     "192.0.2.5",
+			want:   "",
+		},
+		{
+			name:   "a tunnel carrying a private address is some other tunnel too",
+			ifaces: []Interface{iface("utun0", "10.0.0.5")}, // abcd-lint:allow: RFC 1918 private range; a documentation address would not show a rule that trusts the home network
+			ip:     "10.0.0.5",                              // abcd-lint:allow: RFC 1918 private range; a documentation address would not show a rule that trusts the home network
 			want:   "",
 		},
 		{
 			name:   "the LAN address beside a tunnel is not marked",
-			ifaces: []Interface{iface("utun4", "100.101.102.103"), iface("en0", "192.168.1.5")},
-			ip:     "192.168.1.5",
+			ifaces: []Interface{iface("utun4", tunnelAddr), iface("en0", "192.0.2.5")},
+			ip:     "192.0.2.5",
 			want:   "",
 		},
 		{
 			name:   "an address this machine does not hold",
-			ifaces: []Interface{iface("en0", "192.168.1.5")},
-			ip:     "10.0.0.9",
+			ifaces: []Interface{iface("en0", "192.0.2.5")},
+			ip:     "198.51.100.9",
 			want:   "",
 		},
 		{
 			name:   "the bottom of the range",
-			ifaces: []Interface{iface("utun4", "100.64.0.0")},
-			ip:     "100.64.0.0",
+			ifaces: []Interface{iface("utun4", "100.64.0.0")}, // abcd-lint:allow: RFC 6598 shared address space, the range the classifier is about
+			ip:     "100.64.0.0",                              // abcd-lint:allow: RFC 6598 shared address space, the range the classifier is about
 			want:   PrivateNetwork,
 		},
 		{
 			name:   "the top of the range",
-			ifaces: []Interface{iface("utun4", "100.127.255.255")},
-			ip:     "100.127.255.255",
+			ifaces: []Interface{iface("utun4", "100.127.255.255")}, // abcd-lint:allow: RFC 6598 shared address space, the range the classifier is about
+			ip:     "100.127.255.255",                              // abcd-lint:allow: RFC 6598 shared address space, the range the classifier is about
 			want:   PrivateNetwork,
 		},
 		{
 			name:   "just below the range",
-			ifaces: []Interface{iface("utun4", "100.63.255.255")},
-			ip:     "100.63.255.255",
+			ifaces: []Interface{iface("utun4", "100.63.255.255")}, // abcd-lint:allow: RFC 6598 shared address space, the range the classifier is about
+			ip:     "100.63.255.255",                              // abcd-lint:allow: RFC 6598 shared address space, the range the classifier is about
 			want:   "",
 		},
 		{
 			name:   "just above the range",
-			ifaces: []Interface{iface("utun4", "100.128.0.0")},
-			ip:     "100.128.0.0",
+			ifaces: []Interface{iface("utun4", "100.128.0.0")}, // abcd-lint:allow: RFC 6598 shared address space, the range the classifier is about
+			ip:     "100.128.0.0",                              // abcd-lint:allow: RFC 6598 shared address space, the range the classifier is about
 			want:   "",
 		},
 		{
@@ -106,19 +117,19 @@ func TestPrivateNetworkNeedsBothTheRangeAndATunnel(t *testing.T) {
 			// classification that fires on a name merely containing "utun"
 			// marks addresses on interfaces that are not tunnels at all.
 			name:   "a name that merely contains utun is not a tunnel",
-			ifaces: []Interface{iface("en-utun0", "100.101.102.103")},
-			ip:     "100.101.102.103",
+			ifaces: []Interface{iface("en-utun0", tunnelAddr)},
+			ip:     tunnelAddr,
 			want:   "",
 		},
 		{
 			name:   "nor is one that ends with it",
-			ifaces: []Interface{iface("bridge-utun", "100.101.102.103")},
-			ip:     "100.101.102.103",
+			ifaces: []Interface{iface("bridge-utun", tunnelAddr)},
+			ip:     tunnelAddr,
 			want:   "",
 		},
 		{
 			name:   "not an address at all",
-			ifaces: []Interface{iface("utun4", "100.101.102.103")},
+			ifaces: []Interface{iface("utun4", tunnelAddr)},
 			ip:     "not-an-address",
 			want:   "",
 		},
@@ -150,12 +161,12 @@ func TestPrivateNetworkNeedsBothTheRangeAndATunnel(t *testing.T) {
 func TestAddrsSelectsNonLoopbackIPv4AndCarriesTheNetwork(t *testing.T) {
 	stubInterfaces(t,
 		iface("lo0", "127.0.0.1", "::1"),
-		iface("en0", "192.168.1.5", "fe80::1"),
-		iface("utun4", "100.101.102.103"),
+		iface("en0", "192.0.2.5", "fe80::1"),
+		iface("utun4", tunnelAddr),
 	)
 	want := []Addr{
-		{IP: "192.168.1.5"},
-		{IP: "100.101.102.103", Network: PrivateNetwork},
+		{IP: "192.0.2.5"},
+		{IP: tunnelAddr, Network: PrivateNetwork},
 	}
 	if got := Addrs(); !reflect.DeepEqual(got, want) {
 		t.Errorf("Addrs() = %#v, want %#v", got, want)
@@ -168,38 +179,38 @@ func TestAddrsReflectsTheCurrentInterfaceList(t *testing.T) {
 	var ifaces []Interface
 	t.Cleanup(SetEnumerator(func() ([]Interface, error) { return ifaces, nil }))
 
-	ifaces = []Interface{iface("en0", "192.168.1.5")}
+	ifaces = []Interface{iface("en0", "192.0.2.5")}
 	if got := Addrs(); len(got) != 1 || got[0].Network != "" {
 		t.Fatalf("Addrs() = %#v, want the LAN address alone and unmarked", got)
 	}
-	ifaces = append(ifaces, iface("utun4", "100.101.102.103"))
+	ifaces = append(ifaces, iface("utun4", tunnelAddr))
 	got := Addrs()
 	if len(got) != 2 || got[1].Network != PrivateNetwork {
 		t.Errorf("Addrs() = %#v after the tunnel appeared, want it listed and marked", got)
 	}
 	ifaces = ifaces[:1]
-	if got := Addrs(); len(got) != 1 || got[0].IP != "192.168.1.5" {
+	if got := Addrs(); len(got) != 1 || got[0].IP != "192.0.2.5" {
 		t.Errorf("Addrs() = %#v after the private network went away — it is still listed, so something is cached", got)
 	}
 }
 
 // An interface that is down is an interface nothing routes to, and its
 // addresses are still configured on it. A tunnel whose daemon was killed is
-// the case that matters: the utun stays behind holding its 100.64.0.0/10
+// the case that matters: the utun stays behind holding its shared-range
 // address, both halves of the signal are still true of it, and marking it
 // would put "private network" on an address this server does not answer on —
 // which is the one failure the mark exists to avoid.
 func TestAnInterfaceThatIsDownIsNotListedAtAll(t *testing.T) {
-	up := iface("utun4", "100.101.102.103")
-	down := iface("utun6", "100.64.9.9")
+	up := iface("utun4", tunnelAddr)
+	down := iface("utun6", "100.64.9.9") // abcd-lint:allow: RFC 6598 shared address space, the range the classifier is about
 	down.Flags = 0
-	downLAN := iface("en1", "10.0.0.9")
+	downLAN := iface("en1", "198.51.100.9")
 	downLAN.Flags = 0
-	stubInterfaces(t, up, down, downLAN, iface("en0", "192.168.1.5"))
+	stubInterfaces(t, up, down, downLAN, iface("en0", "192.0.2.5"))
 
 	want := []Addr{
-		{IP: "100.101.102.103", Network: PrivateNetwork},
-		{IP: "192.168.1.5"},
+		{IP: tunnelAddr, Network: PrivateNetwork},
+		{IP: "192.0.2.5"},
 	}
 	if got := Addrs(); !reflect.DeepEqual(got, want) {
 		t.Errorf("Addrs() = %#v, want %#v — an address on an interface that is down is not one this machine answers on", got, want)

@@ -229,7 +229,7 @@ measurement is owed, not assumed, and is the first open question below.
 Fidelity review — receipt rcp-7a4b71f42085 (verifier intent-auditor claude-sonnet-5).
 
 Provenance: intent-auditor@claude-sonnet-5 · rubric_hash sha256:4240571bf9f9909e199854e774e314c6a1146638300edac99f0fe1798692f6d4 · prompt_hash sha256:542ed2cd51ff938717a3f47b2b332e8d47910beec0ca7ecdfd238ae7edf5ced5
-Input attestations: diff:merge acc46d1 (PR #45, feat/update-verb into main; second parent d758b8f) diffed as acc46d1^1..acc46d1; rubric_hash and prompt_hash above are auditor-computed (sha256 of the request file and of the intent-auditor agent definition at /Users/dev/.claude/plugins/marketplaces/abcd-marketplace/agents/intent-auditor.md), not host-supplied@sha256:acc46d163f5dfffb65327f0199b7f1b0c43ba6e2; repo:worktree HEAD at .claude/worktrees/records, main after PR #45@sha256:acc46d163f5dfffb65327f0199b7f1b0c43ba6e2;
+Input attestations: diff:merge acc46d1 (PR #45, feat/update-verb into main; second parent d758b8f) diffed as acc46d1^1..acc46d1; rubric_hash and prompt_hash above are auditor-computed (sha256 of the request file and of the intent-auditor agent definition at agents/intent-auditor.md), not host-supplied@sha256:acc46d163f5dfffb65327f0199b7f1b0c43ba6e2; repo:worktree HEAD at .claude/worktrees/records, main after PR #45@sha256:acc46d163f5dfffb65327f0199b7f1b0c43ba6e2;
 
 Acceptance rollup: MET 17 · MET_WITH_CONCERNS 0 · NOT_MET 3 · INCONCLUSIVE 0
 

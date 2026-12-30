@@ -20,6 +20,11 @@ import (
 	"github.com/intentdriven/Dessau/internal/netshape"
 )
 
+// tunnelAddr is the address a private network gives this Mac in these tests.
+// No documentation range sits inside the shared address space the classifier
+// reads, so this is written once, waived, and named everywhere else.
+const tunnelAddr = "100.101.102.103" // abcd-lint:allow: RFC 6598 shared address space, the range the classifier is about
+
 // The endpoint list is a statement about this machine, so against a real Mac
 // none of it was checkable: whether an address was marked depended on whether
 // the person running the tests happened to be on a mesh VPN. These tests fix
@@ -44,8 +49,8 @@ func testIface(name string, addrs ...string) netshape.Interface {
 func laptopOnAMeshVPN() []netshape.Interface {
 	return []netshape.Interface{
 		testIface("lo0", "127.0.0.1", "::1"),
-		testIface("en0", "192.168.1.5", "fe80::1"),
-		testIface("utun4", "100.101.102.103"),
+		testIface("en0", "192.0.2.5", "fe80::1"),
+		testIface("utun4", tunnelAddr),
 	}
 }
 
@@ -79,11 +84,11 @@ func TestPrivateEndpointIsMarkedAndLANEndpointsAreNot(t *testing.T) {
 		marks[e.URL] = e.Network
 	}
 
-	if got := marks["http://100.101.102.103:11535/v1"]; got != netshape.PrivateNetwork {
+	if got := marks["http://"+tunnelAddr+":11535/v1"]; got != netshape.PrivateNetwork {
 		t.Errorf("the mesh address is marked %q, want %q", got, netshape.PrivateNetwork)
 	}
 	for _, url := range []string{
-		"http://192.168.1.5:11535/v1",
+		"http://192.0.2.5:11535/v1",
 		"http://127.0.0.1:11535/v1",
 		dotLocal(11535),
 	} {
@@ -111,13 +116,13 @@ func TestNoMarkOnHalfASignal(t *testing.T) {
 	}{
 		{
 			"the carrier-grade range on a physical interface",
-			[]netshape.Interface{testIface("en0", "100.101.102.103")},
-			"http://100.101.102.103:11535/v1",
+			[]netshape.Interface{testIface("en0", tunnelAddr)},
+			"http://" + tunnelAddr + ":11535/v1",
 		},
 		{
 			"a tunnel carrying an ordinary address",
-			[]netshape.Interface{testIface("utun0", "192.168.1.5")},
-			"http://192.168.1.5:11535/v1",
+			[]netshape.Interface{testIface("utun0", "192.0.2.5")},
+			"http://192.0.2.5:11535/v1",
 		},
 	}
 	for _, c := range cases {
@@ -172,8 +177,8 @@ func TestTheMarkNamesNoVendorAndPromisesNothing(t *testing.T) {
 func TestWithNoPrivateNetworkTheListIsUnchanged(t *testing.T) {
 	stubIfaces(t,
 		testIface("lo0", "127.0.0.1", "::1"),
-		testIface("en0", "192.168.1.5", "fe80::1"),
-		testIface("en1", "10.0.0.9"),
+		testIface("en0", "192.0.2.5", "fe80::1"),
+		testIface("en1", "198.51.100.9"),
 	)
 	cfg := config.Default()
 	cfg.Port = 11535
@@ -183,8 +188,8 @@ func TestWithNoPrivateNetworkTheListIsUnchanged(t *testing.T) {
 		want = append(want, Endpoint{URL: d})
 	}
 	want = append(want,
-		Endpoint{URL: "http://192.168.1.5:11535/v1"},
-		Endpoint{URL: "http://10.0.0.9:11535/v1"},
+		Endpoint{URL: "http://192.0.2.5:11535/v1"},
+		Endpoint{URL: "http://198.51.100.9:11535/v1"},
 		Endpoint{URL: "http://127.0.0.1:11535/v1"},
 	)
 
@@ -209,8 +214,8 @@ func TestASpecificBindListsOnlyWhatItAnswersOn(t *testing.T) {
 			ifaces: laptopOnAMeshVPN(),
 			local:  true,
 			want: []Endpoint{
-				{URL: "http://192.168.1.5:11535/v1"},
-				{URL: "http://100.101.102.103:11535/v1", Network: netshape.PrivateNetwork},
+				{URL: "http://192.0.2.5:11535/v1"},
+				{URL: "http://" + tunnelAddr + ":11535/v1", Network: netshape.PrivateNetwork},
 				{URL: "http://127.0.0.1:11535/v1"},
 			},
 		},
@@ -228,19 +233,19 @@ func TestASpecificBindListsOnlyWhatItAnswersOn(t *testing.T) {
 		},
 		{
 			name:   "a specific LAN address: that address and loopback, and no mesh address",
-			host:   "192.168.1.5",
+			host:   "192.0.2.5",
 			ifaces: laptopOnAMeshVPN(),
 			want: []Endpoint{
-				{URL: "http://192.168.1.5:11535/v1"},
+				{URL: "http://192.0.2.5:11535/v1"},
 				{URL: "http://127.0.0.1:11535/v1"},
 			},
 		},
 		{
 			name:   "a specific mesh address: that address, marked, and loopback",
-			host:   "100.101.102.103",
+			host:   tunnelAddr,
 			ifaces: laptopOnAMeshVPN(),
 			want: []Endpoint{
-				{URL: "http://100.101.102.103:11535/v1", Network: netshape.PrivateNetwork},
+				{URL: "http://" + tunnelAddr + ":11535/v1", Network: netshape.PrivateNetwork},
 				{URL: "http://127.0.0.1:11535/v1"},
 			},
 		},
@@ -262,11 +267,11 @@ func TestASpecificBindListsOnlyWhatItAnswersOn(t *testing.T) {
 			// the name answers; when the machine has others, it may resolve to
 			// one of them and the name is dropped rather than guessed at.
 			name:   "a specific bind on a machine with one address keeps the .local name",
-			host:   "192.168.1.5",
-			ifaces: []netshape.Interface{testIface("lo0", "127.0.0.1"), testIface("en0", "192.168.1.5")},
+			host:   "192.0.2.5",
+			ifaces: []netshape.Interface{testIface("lo0", "127.0.0.1"), testIface("en0", "192.0.2.5")},
 			local:  true,
 			want: []Endpoint{
-				{URL: "http://192.168.1.5:11535/v1"},
+				{URL: "http://192.0.2.5:11535/v1"},
 				{URL: "http://127.0.0.1:11535/v1"},
 			},
 		},
@@ -278,9 +283,9 @@ func TestASpecificBindListsOnlyWhatItAnswersOn(t *testing.T) {
 			// user story with the Wi-Fi off.
 			name:   "a wildcard on a machine whose only address is the private one gets no .local name",
 			host:   "0.0.0.0",
-			ifaces: []netshape.Interface{testIface("lo0", "127.0.0.1"), testIface("utun4", "100.101.102.103")},
+			ifaces: []netshape.Interface{testIface("lo0", "127.0.0.1"), testIface("utun4", tunnelAddr)},
 			want: []Endpoint{
-				{URL: "http://100.101.102.103:11535/v1", Network: netshape.PrivateNetwork},
+				{URL: "http://" + tunnelAddr + ":11535/v1", Network: netshape.PrivateNetwork},
 				{URL: "http://127.0.0.1:11535/v1"},
 			},
 		},
@@ -291,19 +296,19 @@ func TestASpecificBindListsOnlyWhatItAnswersOn(t *testing.T) {
 			// addresses the name could resolve to, and a tunnel address is not
 			// one of them.
 			name:   "a machine whose only address is the private one gets no .local name",
-			host:   "100.101.102.103",
-			ifaces: []netshape.Interface{testIface("lo0", "127.0.0.1"), testIface("utun4", "100.101.102.103")},
+			host:   tunnelAddr,
+			ifaces: []netshape.Interface{testIface("lo0", "127.0.0.1"), testIface("utun4", tunnelAddr)},
 			want: []Endpoint{
-				{URL: "http://100.101.102.103:11535/v1", Network: netshape.PrivateNetwork},
+				{URL: "http://" + tunnelAddr + ":11535/v1", Network: netshape.PrivateNetwork},
 				{URL: "http://127.0.0.1:11535/v1"},
 			},
 		},
 		{
 			name:   "an IPv6 bind is bracketed rather than mangled",
-			host:   "fd00::1",
-			ifaces: []netshape.Interface{testIface("lo0", "127.0.0.1"), testIface("en0", "fd00::1")},
+			host:   "2001:db8::1",
+			ifaces: []netshape.Interface{testIface("lo0", "127.0.0.1"), testIface("en0", "2001:db8::1")},
 			want: []Endpoint{
-				{URL: "http://[fd00::1]:11535/v1"},
+				{URL: "http://[2001:db8::1]:11535/v1"},
 				{URL: "http://127.0.0.1:11535/v1"},
 			},
 		},
@@ -345,7 +350,7 @@ func TestASpecificBindListsOnlyWhatItAnswersOn(t *testing.T) {
 // process. The interface list changes between the two calls and the second
 // says so.
 func TestEndpointsReflectTheCurrentInterfaceList(t *testing.T) {
-	ifaces := []netshape.Interface{testIface("en0", "192.168.1.5")}
+	ifaces := []netshape.Interface{testIface("en0", "192.0.2.5")}
 	t.Cleanup(netshape.SetEnumerator(func() ([]netshape.Interface, error) { return ifaces, nil }))
 
 	cfg := config.Default()
@@ -357,16 +362,16 @@ func TestEndpointsReflectTheCurrentInterfaceList(t *testing.T) {
 			t.Fatalf("%s is marked %q before any tunnel exists", e.URL, e.Network)
 		}
 	}
-	if contains(urls(before), "http://100.101.102.103:11535/v1") {
+	if contains(urls(before), "http://"+tunnelAddr+":11535/v1") {
 		t.Fatal("the mesh address is listed before the tunnel exists")
 	}
 
 	// The private network comes up.
-	ifaces = append(ifaces, testIface("utun4", "100.101.102.103"))
+	ifaces = append(ifaces, testIface("utun4", tunnelAddr))
 	after := Endpoints(cfg, bind.ForHost(cfg.Host))
 	var marked bool
 	for _, e := range after {
-		if e.URL == "http://100.101.102.103:11535/v1" && e.Network == netshape.PrivateNetwork {
+		if e.URL == "http://"+tunnelAddr+":11535/v1" && e.Network == netshape.PrivateNetwork {
 			marked = true
 		}
 	}
@@ -405,7 +410,7 @@ func contains(haystack []string, needle string) bool {
 // this Mac uses, and it is on no network worth naming.
 func TestLoopbackIsListedUnderEveryBindBecauseEveryBindAnswersOnIt(t *testing.T) {
 	stubIfaces(t, laptopOnAMeshVPN()...)
-	for _, host := range []string{"0.0.0.0", "192.168.1.5", "100.101.102.103", "127.0.0.1"} {
+	for _, host := range []string{"0.0.0.0", "192.0.2.5", tunnelAddr, "127.0.0.1"} {
 		cfg := config.Default()
 		cfg.Host = host
 		cfg.Port = 11535
@@ -438,9 +443,9 @@ func TestABindThatNarrowedListsOnlyWhatItAnswersOn(t *testing.T) {
 		t.Errorf("Endpoints() = %#v, want %#v — the mode fell back to this Mac and the list has to say so", got, want)
 	}
 
-	selected := bind.Private("100.101.102.103", []string{"100.101.102.103"}, "") // abcd-lint:allow: RFC 6598 shared address space, the classifier's own range
+	selected := bind.Private(tunnelAddr, []string{tunnelAddr}, "")
 	want := []Endpoint{
-		{URL: "http://100.101.102.103:11535/v1", Network: netshape.PrivateNetwork}, // abcd-lint:allow: RFC 6598 shared address space, the classifier's own range
+		{URL: "http://" + tunnelAddr + ":11535/v1", Network: netshape.PrivateNetwork},
 		{URL: "http://127.0.0.1:11535/v1"},
 	}
 	if got := Endpoints(cfg, selected); !reflect.DeepEqual(got, want) {
@@ -454,15 +459,15 @@ func TestABindThatNarrowedListsOnlyWhatItAnswersOn(t *testing.T) {
 // address this Mac no longer holds rather than going on naming it.
 func TestAnAcquiredAddressThatWentAwayIsNoLongerOffered(t *testing.T) {
 	cfg := config.Default()
-	cfg.Host = "100.101.102.103" // abcd-lint:allow: RFC 6598 shared address space, the classifier's own range
+	cfg.Host = tunnelAddr
 	cfg.Port = 11535
-	plan := bind.ForHost("100.101.102.103") // abcd-lint:allow: RFC 6598 shared address space, the classifier's own range
+	plan := bind.ForHost(tunnelAddr)
 
-	stubIfaces(t, testIface("lo0", "127.0.0.1"), testIface("utun4", "100.101.102.103")) // abcd-lint:allow: RFC 6598 shared address space, the classifier's own range
+	stubIfaces(t, testIface("lo0", "127.0.0.1"), testIface("utun4", tunnelAddr))
 	if got, want := len(Endpoints(cfg, plan)), 2; got != want {
 		t.Fatalf("with the tunnel up the list has %d entries, want %d", got, want)
 	}
-	stubIfaces(t, testIface("lo0", "127.0.0.1"), testIface("en0", "192.168.1.5"))
+	stubIfaces(t, testIface("lo0", "127.0.0.1"), testIface("en0", "192.0.2.5"))
 	if got, want := urls(Endpoints(cfg, plan)), []string{"http://127.0.0.1:11535/v1"}; !reflect.DeepEqual(got, want) {
 		t.Errorf("Endpoints() = %#v after the tunnel went away, want %#v — the socket is still open and nothing arrives on it", got, want)
 	}
@@ -500,7 +505,7 @@ func TestABindHostBecomesAWellFormedURLOrNoURLAtAll(t *testing.T) {
 			// the other was the dead-address fault in both directions at once.
 			name:   "a bracketed IPv6 loopback bind lists both loopback addresses",
 			host:   "[::1]",
-			ifaces: []netshape.Interface{testIface("lo0", "127.0.0.1", "::1"), testIface("en0", "192.168.1.5")},
+			ifaces: []netshape.Interface{testIface("lo0", "127.0.0.1", "::1"), testIface("en0", "192.0.2.5")},
 			want:   []string{"http://[::1]:11535/v1", "http://127.0.0.1:11535/v1"},
 		},
 		{
@@ -518,30 +523,30 @@ func TestABindHostBecomesAWellFormedURLOrNoURLAtAll(t *testing.T) {
 			// answer on: every bind acquires it, zone or no zone.
 			name:   "a zoned loopback bind is loopback, and its address is not listable",
 			host:   "[::1%lo0]",
-			ifaces: []netshape.Interface{testIface("lo0", "127.0.0.1", "::1"), testIface("en0", "192.168.1.5")},
+			ifaces: []netshape.Interface{testIface("lo0", "127.0.0.1", "::1"), testIface("en0", "192.0.2.5")},
 			want:   []string{loopback},
 		},
 		{
 			name:   "a bracketed IPv6 address bind is not bracketed twice",
-			host:   "[fd00::1]",
-			ifaces: []netshape.Interface{testIface("lo0", "127.0.0.1"), testIface("en0", "fd00::1")},
-			want:   []string{"http://[fd00::1]:11535/v1", loopback},
+			host:   "[2001:db8::1]",
+			ifaces: []netshape.Interface{testIface("lo0", "127.0.0.1"), testIface("en0", "2001:db8::1")},
+			want:   []string{"http://[2001:db8::1]:11535/v1", loopback},
 		},
 		{
 			name:   "the unbracketed form of the same address is bracketed once",
-			host:   "fd00::1",
-			ifaces: []netshape.Interface{testIface("lo0", "127.0.0.1"), testIface("en0", "fd00::1")},
-			want:   []string{"http://[fd00::1]:11535/v1", loopback},
+			host:   "2001:db8::1",
+			ifaces: []netshape.Interface{testIface("lo0", "127.0.0.1"), testIface("en0", "2001:db8::1")},
+			want:   []string{"http://[2001:db8::1]:11535/v1", loopback},
 		},
 		{
 			name:   "the bracketed wildcard is still a wildcard",
 			host:   "[::]",
-			ifaces: []netshape.Interface{testIface("lo0", "127.0.0.1"), testIface("en0", "192.168.1.5")},
-			want:   []string{dotLocal(11535), "http://192.168.1.5:11535/v1", loopback},
+			ifaces: []netshape.Interface{testIface("lo0", "127.0.0.1"), testIface("en0", "192.0.2.5")},
+			want:   []string{dotLocal(11535), "http://192.0.2.5:11535/v1", loopback},
 		},
 		{
 			name:   "a host that is really a host and a port is listed as nothing",
-			host:   "192.168.1.5:8080",
+			host:   "192.0.2.5:8080",
 			ifaces: laptopOnAMeshVPN(),
 			want:   []string{loopback},
 		},
@@ -564,7 +569,7 @@ func TestABindHostBecomesAWellFormedURLOrNoURLAtAll(t *testing.T) {
 		},
 		{
 			name:   "a host carrying CR and LF never reaches a URL",
-			host:   "10.0.0.1\r\nX-Injected: yes",
+			host:   "198.51.100.1\r\nX-Injected: yes",
 			ifaces: laptopOnAMeshVPN(),
 			want:   []string{loopback},
 		},

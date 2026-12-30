@@ -260,7 +260,7 @@ func TestAskHandsBackAClassAndKeepsThePoolsTextForTheOperator(t *testing.T) {
 	g := New(Options{
 		Config: cfg,
 		Pool: &refusingPool{err: &runtime.LaunchError{
-			Err: errors.New("/Users/someone/Library/Application Support/Dessau/venv/bin/python: no such file"),
+			Err: errors.New("/Users/someone/Library/Application Support/Dessau/venv/bin/python: no such file"), // abcd-lint:allow: an invented path; the test holds that no such path reaches a caller
 		}},
 		Models: models,
 		Stats:  rec,

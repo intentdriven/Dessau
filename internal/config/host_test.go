@@ -20,7 +20,7 @@ import (
 // now goes through net.JoinHostPort (adr-2609091123526871 rule 5), which
 // brackets an IPv6 literal itself, so "::1" and "[::1]" are the same bind and
 // both are accepted. What is still refused is a value JoinHostPort would
-// bracket into something no listener takes — "192.168.1.5:8080" is a host and
+// bracket into something no listener takes — "192.0.2.5:8080" is a host and
 // a port, not a host.
 func TestValidBindHostAcceptsWhatCanBeBoundAndRefusesWhatCannot(t *testing.T) {
 	cases := []struct {
@@ -31,20 +31,20 @@ func TestValidBindHostAcceptsWhatCanBeBoundAndRefusesWhatCannot(t *testing.T) {
 		{"0.0.0.0", true, "the shipping default"},
 		{"127.0.0.1", true, "the loopback bind"},
 		{"localhost", true, "the loopback bind by name"},
-		{"192.168.1.5", true, "a specific LAN address"},
+		{"192.0.2.5", true, "a specific LAN address"},
 		{"[::]", true, "the IPv6 wildcard in the form that actually binds"},
 		{"[::1]", true, "IPv6 loopback in the form that actually binds"},
-		{"[fd00::1]", true, "a specific IPv6 address in the form that actually binds"},
+		{"[2001:db8::1]", true, "a specific IPv6 address in the form that actually binds"},
 		{"[fe80::1%en0]", true, "a link-local bind carries a zone and binds"},
 		{"alices-mac.local", true, "a name is a bind too"},
 		{"alices-mac", true, "an unqualified name"},
 
 		{"", false, "empty was already refused and stays refused"},
-		{"192.168.1.5:8080", false, "a host and a port is not a host"},
-		{"[fd00::1]:8080", false, "nor bracketed with a port"},
+		{"192.0.2.5:8080", false, "a host and a port is not a host"},
+		{"[2001:db8::1]:8080", false, "nor bracketed with a port"},
 		{"not an ip", false, "spaces are in neither an address nor a name"},
-		{"10.0.0.1\r\nX-Injected: yes", false, "CR and LF must never reach a URL"},
-		{"10.0.0.1\n", false, "a trailing newline is the same fault"},
+		{"198.51.100.1\r\nX-Injected: yes", false, "CR and LF must never reach a URL"},
+		{"198.51.100.1\n", false, "a trailing newline is the same fault"},
 		{"[::1", false, "an unclosed bracket"},
 		{"::1]", false, "an unopened bracket"},
 		{"[]", false, "brackets around nothing"},
@@ -53,7 +53,7 @@ func TestValidBindHostAcceptsWhatCanBeBoundAndRefusesWhatCannot(t *testing.T) {
 		{"a..b", false, "an empty label"},
 		{"::", true, "the IPv6 wildcard unbracketed: JoinHostPort brackets it, and it binds"},
 		{"::1", true, "IPv6 loopback unbracketed: measured, it binds once JoinHostPort spells it"},
-		{"fd00::1", true, "and a routable one"},
+		{"2001:db8::1", true, "and a routable one"},
 		{"fe80::1%en0", true, "and a zoned one, which the listener takes and a URL cannot carry"},
 	}
 	for _, c := range cases {
@@ -68,14 +68,14 @@ func TestValidBindHostAcceptsWhatCanBeBoundAndRefusesWhatCannot(t *testing.T) {
 // loopback" — the failure is closed, and it is the same one a corrupt file
 // gets.
 func TestValidateRefusesAHostThatCannotBeBound(t *testing.T) {
-	for _, host := range []string{"192.168.1.5:8080", "not an ip", "10.0.0.1\r\nX-Injected: yes"} {
+	for _, host := range []string{"192.0.2.5:8080", "not an ip", "198.51.100.1\r\nX-Injected: yes"} {
 		c := Default()
 		c.Host = host
 		if err := c.Validate(); err == nil {
 			t.Errorf("Validate() accepted Host %q — it cannot be bound, and it reaches the endpoint list as a base URL", host)
 		}
 	}
-	for _, host := range []string{"0.0.0.0", "127.0.0.1", "localhost", "[::1]", "::1", "[fd00::1]", "fd00::1", "alices-mac.local"} {
+	for _, host := range []string{"0.0.0.0", "127.0.0.1", "localhost", "[::1]", "::1", "[2001:db8::1]", "2001:db8::1", "alices-mac.local"} {
 		c := Default()
 		c.Host = host
 		if err := c.Validate(); err != nil {
@@ -95,15 +95,15 @@ func TestURLHostStripsTheBracketsABindNeeds(t *testing.T) {
 		ok   bool
 	}{
 		{"[::1]", "::1", true},
-		{"[fd00::1]", "fd00::1", true},
-		{"fd00::1", "fd00::1", true},
-		{"192.168.1.5", "192.168.1.5", true},
+		{"[2001:db8::1]", "2001:db8::1", true},
+		{"2001:db8::1", "2001:db8::1", true},
+		{"192.0.2.5", "192.0.2.5", true},
 		{"alices-mac.local", "alices-mac.local", true},
 		{"[fe80::1%en0]", "", false},
 		{"fe80::1%en0", "", false},
-		{"192.168.1.5:8080", "", false},
+		{"192.0.2.5:8080", "", false},
 		{"not an ip", "", false},
-		{"10.0.0.1\r\nX-Injected: yes", "", false},
+		{"198.51.100.1\r\nX-Injected: yes", "", false},
 	}
 	for _, c := range cases {
 		got, ok := URLHost(c.host)
@@ -161,15 +161,17 @@ func TestExposedToLANReadsEverySpellingOfALoopbackBind(t *testing.T) {
 		{"0.0.0.0", true, "the shipping default"},
 		{"::", true, "the IPv6 wildcard"},
 		{"[::]", true, "and bracketed"},
-		{"192.168.1.10", true, "a specific LAN address is as reachable as the wildcard"},
-		{"10.0.0.5", true, "so is this one"},
+		{"192.0.2.10", true, "a specific LAN address is as reachable as the wildcard"},
+		{"198.51.100.5", true, "so is this one"},
+		{"192.168.1.10", true, "a home network is still a network"}, // abcd-lint:allow: RFC 1918 private range; a documentation address would not show a rule that trusts the home network
+		{"[fd00::1]", true, "and so is a private IPv6 one"},         // abcd-lint:allow: RFC 4193 private range; a documentation address would not show a rule that trusts the home network
 		{"fe80::1", true, "link-local is not loopback"},
 		{"[fe80::1]", true, "nor bracketed"},
 		{"[fe80::1%en0]", true, "nor with a zone"},
-		{"[fd00::1]", true, "a routable IPv6 address"},
+		{"[2001:db8::1]", true, "a routable IPv6 address"},
 		{"mac-studio.local", true, "a name resolves to who knows what: fail closed"},
 		{"0", true, "the resolver reads this as the unspecified address, so the listener takes every interface"},
-		{"192.168.1.5:8080", true, "not bindable at all, and must not read as safe"},
+		{"192.0.2.5:8080", true, "not bindable at all, and must not read as safe"},
 		{"[::1", true, "an unclosed bracket is not a loopback bind"},
 		{"::1]", true, "nor an unopened one"},
 		{"[]", true, "nor brackets around nothing"},
@@ -226,7 +228,7 @@ func TestABindHostThatIsSecretlyAnAddressIsRefused(t *testing.T) {
 	// And addresses are still addresses, whatever their labels look like.
 	// (An IPv6 literal appears here only bracketed: unbracketed it is not a
 	// bind at all — see the table above.)
-	for _, host := range []string{"0.0.0.0", "127.0.0.1", "192.168.1.5", "[::1]", "[fd00::1]"} {
+	for _, host := range []string{"0.0.0.0", "127.0.0.1", "192.0.2.5", "[::1]", "[2001:db8::1]"} {
 		if !ValidBindHost(host) {
 			t.Errorf("ValidBindHost(%q) refused an address", host)
 		}

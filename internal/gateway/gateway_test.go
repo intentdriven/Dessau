@@ -745,7 +745,7 @@ func TestAPIKeyRequiredForLANRequests(t *testing.T) {
 	h := gatewayWithKey(t, "bh_secret")
 
 	req := httptest.NewRequest(http.MethodGet, "/v1/models", nil)
-	req.RemoteAddr = "192.168.1.50:9999" // off-machine
+	req.RemoteAddr = "192.0.2.50:9999" // off-machine
 	w := httptest.NewRecorder()
 	h.ServeHTTP(w, req)
 
@@ -758,7 +758,7 @@ func TestCorrectAPIKeyIsAccepted(t *testing.T) {
 	h := gatewayWithKey(t, "bh_secret")
 
 	req := httptest.NewRequest(http.MethodGet, "/v1/models", nil)
-	req.RemoteAddr = "192.168.1.50:9999"
+	req.RemoteAddr = "192.0.2.50:9999"
 	req.Header.Set("Authorization", "Bearer bh_secret")
 	w := httptest.NewRecorder()
 	h.ServeHTTP(w, req)
@@ -772,7 +772,7 @@ func TestWrongAPIKeyIsRejected(t *testing.T) {
 	h := gatewayWithKey(t, "bh_secret")
 
 	req := httptest.NewRequest(http.MethodGet, "/v1/models", nil)
-	req.RemoteAddr = "192.168.1.50:9999"
+	req.RemoteAddr = "192.0.2.50:9999"
 	req.Header.Set("Authorization", "Bearer wrong")
 	w := httptest.NewRecorder()
 	h.ServeHTTP(w, req)
@@ -800,7 +800,7 @@ func TestAPIKeyChangeTakesEffectLive(t *testing.T) {
 
 	// With no key, a LAN request is served.
 	req := httptest.NewRequest(http.MethodGet, "/v1/models", nil)
-	req.RemoteAddr = "192.168.1.50:9999"
+	req.RemoteAddr = "192.0.2.50:9999"
 	w := httptest.NewRecorder()
 	h.ServeHTTP(w, req)
 	if w.Code != http.StatusOK {
@@ -810,7 +810,7 @@ func TestAPIKeyChangeTakesEffectLive(t *testing.T) {
 	// Set a key at runtime; the same handler must now demand it.
 	live.APIKey = "bh_live"
 	req = httptest.NewRequest(http.MethodGet, "/v1/models", nil)
-	req.RemoteAddr = "192.168.1.50:9999"
+	req.RemoteAddr = "192.0.2.50:9999"
 	w = httptest.NewRecorder()
 	h.ServeHTTP(w, req)
 	if w.Code != http.StatusUnauthorized {
@@ -926,8 +926,11 @@ func TestIsLoopback(t *testing.T) {
 	}{
 		{"127.0.0.1:1234", true},
 		{"[::1]:1234", true},
-		{"192.168.1.10:1234", false},
-		{"10.0.0.5:80", false},
+		{"192.0.2.10:1234", false},
+		{"198.51.100.5:80", false},
+		{"192.168.1.50:1234", false}, // abcd-lint:allow: RFC 1918 private range; a documentation address would not show a rule that trusts the home network
+		{"10.0.0.5:80", false},       // abcd-lint:allow: RFC 1918 private range; a documentation address would not show a rule that trusts the home network
+		{"[fd00::1]:80", false},      // abcd-lint:allow: RFC 4193 private range; a documentation address would not show a rule that trusts the home network
 	}
 	for _, tt := range tests {
 		if got := isLoopback(tt.addr); got != tt.want {

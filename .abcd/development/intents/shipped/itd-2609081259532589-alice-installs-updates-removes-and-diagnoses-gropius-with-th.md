@@ -255,7 +255,7 @@ collects by watching them.
 Fidelity review — receipt rcp-d73a16c4b607 (verifier intent-auditor claude-sonnet-5).
 
 Provenance: intent-auditor@claude-sonnet-5 · rubric_hash sha256:d7fc71b29aaf52d0a961de933d2179a2fb650b6a0ace4af219fa51658abdc769 · prompt_hash sha256:542ed2cd51ff938717a3f47b2b332e8d47910beec0ca7ecdfd238ae7edf5ced5
-Input attestations: diff:PR #43 merge commit 59106e7c17ddaf87e4142db137e68e6bc19e7d9c (parents 6960f82, f7bc91a), diffed as 59106e7^1..59106e7, ancestor of HEAD d33dbc7 in worktree .claude/worktrees/next. policy.rubric_hash and policy.prompt_hash were not supplied by the host for this run and are auditor-computed: rubric_hash is the sha256 of .abcd/.work.local/reviews/rcp-d73a16c4b607.request.md as read from the worktree; prompt_hash is the sha256 of the intent-auditor agent definition at /Users/dev/.claude/plugins/marketplaces/abcd-marketplace/agents/intent-auditor.md@sha256:09298b44cf5acef62282240d71293704e846197c50e8e780cb4f67707edd7a7d;
+Input attestations: diff:PR #43 merge commit 59106e7c17ddaf87e4142db137e68e6bc19e7d9c (parents 6960f82, f7bc91a), diffed as 59106e7^1..59106e7, ancestor of HEAD d33dbc7 in worktree .claude/worktrees/next. policy.rubric_hash and policy.prompt_hash were not supplied by the host for this run and are auditor-computed: rubric_hash is the sha256 of .abcd/.work.local/reviews/rcp-d73a16c4b607.request.md as read from the worktree; prompt_hash is the sha256 of the intent-auditor agent definition at agents/intent-auditor.md@sha256:09298b44cf5acef62282240d71293704e846197c50e8e780cb4f67707edd7a7d;
 
 Acceptance rollup: MET 22 · MET_WITH_CONCERNS 2 · NOT_MET 0 · INCONCLUSIVE 1
 

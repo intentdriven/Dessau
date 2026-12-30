@@ -44,7 +44,7 @@ func TestControlAPIRejectsNonLoopback(t *testing.T) {
 	}
 	for _, d := range dangerous {
 		req := httptest.NewRequest(d.method, d.path, strings.NewReader(d.body))
-		req.RemoteAddr = "192.168.1.77:5555" // a LAN host
+		req.RemoteAddr = "192.0.2.77:5555" // a LAN host
 		w := httptest.NewRecorder()
 		h.ServeHTTP(w, req)
 		if w.Code != http.StatusForbidden {

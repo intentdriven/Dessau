@@ -110,7 +110,7 @@ Silicon.
 Fidelity review — receipt rcp-7d79f2254a0d (verifier abcd:intent-auditor claude-opus-5[1m]).
 
 Provenance: abcd:intent-auditor@claude-opus-5[1m] · rubric_hash sha256:e7648463491f667fff8c9d938501d8d63ab9f2de586f391a3179595eba4c3f56 · prompt_hash sha256:542ed2cd51ff938717a3f47b2b332e8d47910beec0ca7ecdfd238ae7edf5ced5
-Input attestations: tree:worktree at HEAD (main) — history rewritten during the rename, so no per-spec commit range exists; the tree as shipped was audited@sha256:18f1a4e286fd85f6e94bb2ae1d2ecba40e13cc77; request:.abcd/.work.local/reviews/rcp-7d79f2254a0d.request.md@sha256:e7648463491f667fff8c9d938501d8d63ab9f2de586f391a3179595eba4c3f56; prompt:/Users/dev/.claude/plugins/marketplaces/abcd-marketplace/agents/intent-auditor.md@sha256:542ed2cd51ff938717a3f47b2b332e8d47910beec0ca7ecdfd238ae7edf5ced5;
+Input attestations: tree:worktree at HEAD (main) — history rewritten during the rename, so no per-spec commit range exists; the tree as shipped was audited@sha256:18f1a4e286fd85f6e94bb2ae1d2ecba40e13cc77; request:.abcd/.work.local/reviews/rcp-7d79f2254a0d.request.md@sha256:e7648463491f667fff8c9d938501d8d63ab9f2de586f391a3179595eba4c3f56; prompt:agents/intent-auditor.md@sha256:542ed2cd51ff938717a3f47b2b332e8d47910beec0ca7ecdfd238ae7edf5ced5;
 
 Acceptance rollup: MET 5 · MET_WITH_CONCERNS 2 · NOT_MET 0 · INCONCLUSIVE 0
 
