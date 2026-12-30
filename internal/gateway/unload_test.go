@@ -87,7 +87,7 @@ func serveUnload(h http.Handler, r *http.Request) (int, string) {
 
 const (
 	thisMac  = "127.0.0.1:50000"
-	aLANHost = "192.0.2.77:50000"
+	aLANHost = "192.168.1.77:50000" // abcd-lint:allow: RFC 1918 private range; a documentation address would not show a rule that trusts the home network
 )
 
 // On a keyless install a program on this Mac may unload an idle model, and
