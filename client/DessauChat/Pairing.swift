@@ -319,7 +319,7 @@ enum PairingStore {
 /// from the app, so they are behind a lock rather than on an actor: the
 /// delegate has to answer synchronously, and a hop to the main actor inside a
 /// TLS handshake is a hang waiting for a busy app.
-nonisolated final class PinningDelegate: NSObject, URLSessionDelegate, @unchecked Sendable {
+nonisolated final class PinningDelegate: NSObject, URLSessionDelegate, URLSessionTaskDelegate, @unchecked Sendable {
     private let lock = NSLock()
     private var _pinnedSPKI: String?
     private var _lastPresentedSPKI: String?
@@ -343,6 +343,27 @@ nonisolated final class PinningDelegate: NSObject, URLSessionDelegate, @unchecke
     /// result is about to become a pin, so that a handshake which never happens
     /// cannot be mistaken for one that did (iss-2609190110244227).
     func forgetLastPresented() { lock.withLock { _lastPresentedSPKI = nil } }
+
+    /// The app's one session: this delegate answers for it, and no response is
+    /// cached. The system would otherwise hold on to a permanent redirect and
+    /// answer from it after the server has dropped it.
+    func makeSession() -> URLSession {
+        let configuration = URLSessionConfiguration.default
+        configuration.urlCache = nil
+        return URLSession(configuration: configuration, delegate: self, delegateQueue: nil)
+    }
+
+    /// No redirect is followed, from any server. Followed, a 307 or 308 repeats
+    /// the request with its body, so the conversation would go to a host the
+    /// person never chose. A Dessau server has no need of one. Answering nil
+    /// hands the redirect back as the response, which `refusedRedirect` words.
+    func urlSession(
+        _ session: URLSession, task: URLSessionTask,
+        willPerformHTTPRedirection response: HTTPURLResponse, newRequest request: URLRequest,
+        completionHandler: @escaping (URLRequest?) -> Void
+    ) {
+        completionHandler(nil)
+    }
 
     func urlSession(
         _ session: URLSession,
