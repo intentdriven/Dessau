@@ -40,8 +40,12 @@ nonisolated struct Bursts: AsyncSequence, Sendable {
     var pause: Duration = .zero
     /// Thrown after the last burst, when set.
     var failure: Broken? = nil
-    /// Never ends after the last burst, as a stalled server does not.
+    /// Never ends after the last burst, as a stalled server does not. Stopped,
+    /// it fails the way a cancelled URLSession may, not with the task's own
+    /// error, so that a stop is told apart by the code under test.
     var stalls = false
+    /// When set, each burst after the first waits for a word on it.
+    var gate: AsyncStream<Void>? = nil
     var readers = Readers()
 
     struct Broken: Error {}
@@ -51,23 +55,30 @@ nonisolated struct Bursts: AsyncSequence, Sendable {
         var burst = 0
         var bytes: [UInt8] = []
         var at = 0
+        var gate: AsyncStream<Void>.Iterator?
+
+        init(source: Bursts) {
+            self.source = source
+            gate = source.gate?.makeAsyncIterator()
+        }
 
         // The loop passes the actor it runs on. Which thread this runs on
         // would not say it: a loop on the main actor leaves it and comes back
         // for every byte, and that round trip is the cost.
         mutating func next(isolation actor: isolated (any Actor)?) async throws -> UInt8? {
             if actor === MainActor.shared { source.readers.onMain.add(1, ordering: .relaxed) }
-            return try await next()
-        }
-
-        mutating func next() async throws -> UInt8? {
             while at == bytes.count {
                 guard burst < source.bursts.count else {
-                    if source.stalls { try await Task.sleep(for: .seconds(60)) }
+                    if source.stalls {
+                        do { try await Task.sleep(for: .seconds(60)) } catch { throw URLError(.cancelled) }
+                    }
                     if let f = source.failure { throw f }
                     return nil
                 }
-                if burst > 0, source.pause > .zero { try await Task.sleep(for: source.pause) }
+                if burst > 0 {
+                    if source.pause > .zero { try await Task.sleep(for: source.pause) }
+                    _ = await gate?.next(isolation: actor)
+                }
                 bytes = Array(source.bursts[burst].utf8)
                 burst += 1
                 at = 0
@@ -75,6 +86,8 @@ nonisolated struct Bursts: AsyncSequence, Sendable {
             defer { at += 1 }
             return bytes[at]
         }
+
+        mutating func next() async throws -> UInt8? { try await next(isolation: nil) }
     }
 
     func makeAsyncIterator() -> Iterator { Iterator(source: self) }
@@ -126,17 +139,30 @@ enum ReplyStreamTests {
         t.check(thought == words.joined(), "every word of the thinking arrives, in order")
         t.check(answer == "Answer" && !late, "the answer arrives whole, after the thinking")
 
-        // A slow model: each word is shown when it comes, not held for the next.
+        // A slow model: each word is shown when it comes, not held for the
+        // next. The server says each word only once the last one was shown, so
+        // a word held back would leave both waiting until the gate gives up.
         let clock = ContinuousClock()
-        let start = clock.now
-        var firstAt: Duration?, count = 0
-        let slow = Bursts(bursts: ["one ", "two ", "three"].map { frame("content", $0) }, pause: .milliseconds(400))
-        try? await deliverReply(from: slow, through: parser) { _ in
-            count += 1
-            if firstAt == nil { firstAt = clock.now - start }
+        let (gate, shown) = AsyncStream<Void>.makeStream()
+        let givingUp = Task {
+            try await Task.sleep(for: .seconds(20))
+            shown.finish()
         }
-        t.check(count == 3, "a slow reply is handed over word by word (\(count))")
-        t.check((firstAt ?? .seconds(9)) < .milliseconds(400), "the first word does not wait for the second")
+        var slowly: [ReplyEvent] = []
+        let slow = Bursts(bursts: ["one ", "two ", "three"].map { frame("content", $0) }, gate: gate)
+        try? await deliverReply(from: slow, through: parser) {
+            slowly.append($0)
+            shown.yield()
+        }
+        givingUp.cancel()
+        t.check(slowly == ["one ", "two ", "three"].map { .text($0, replaces: false) },
+                "a slow reply is handed over word by word, none held for the next (\(slowly.count))")
+
+        // A flood while the window is busy is joined without copying what waits.
+        let flood = ReplyBuffer()
+        for _ in 0..<1_000_000 { flood.add(.reasoning("abcdefgh")) }
+        t.check(flood.take() == [.reasoning(String(repeating: "abcdefgh", count: 1_000_000))],
+                "a million waiting chunks are joined whole")
 
         // What the parser reads and ignores.
         let mixed = await gather(Bursts(bursts: [": loading\n\n:loading\n\n:\n\n: other\n\n",
@@ -175,7 +201,7 @@ enum ReplyStreamTests {
         var cancelled = false
         if case .failure(let e) = outcome { cancelled = e is CancellationError }
         t.check(cancelled && clock.now - stoppedAt < .seconds(5), "stopping ends a stalled reply at once, as a stop")
-        t.check(before == [.text("so ", replaces: false), .text("far", replaces: false)], "what arrived before the stop is kept")
+        t.check(joined(before) == [.text("so far", replaces: false)], "what arrived before the stop is kept")
 
         print("\(t.passed) passed, \(t.failures.count) failed")
         if !t.failures.isEmpty { exit(1) }

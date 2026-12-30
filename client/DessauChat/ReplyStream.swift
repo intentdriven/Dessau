@@ -108,29 +108,56 @@ nonisolated struct ReplyParser {
 }
 
 /// What has arrived and has not been handed over. Neighbouring chunks of one
-/// kind are joined, so the order of thinking and answering is kept.
+/// kind are joined, so the order of thinking and answering is kept. They are
+/// joined in place: a server that floods small chunks while the window is busy
+/// must not have every one of them copy all that is waiting.
 nonisolated final class ReplyBuffer: Sendable {
-    private let waiting = Mutex<[ReplyEvent]>([])
+    private enum Kind { case text(replaces: Bool), reasoning }
+
+    private struct Waiting {
+        var closed: [ReplyEvent] = []
+        /// The piece still being added to: its kind and its words so far.
+        var kind: Kind?
+        var words = ""
+
+        mutating func close() {
+            switch kind {
+            case .text(let replaces): closed.append(.text(words, replaces: replaces))
+            case .reasoning: closed.append(.reasoning(words))
+            case nil: break
+            }
+            kind = nil
+            words = ""
+        }
+
+        mutating func open(_ next: Kind, _ first: String) {
+            close()
+            kind = next
+            words = first
+        }
+    }
+
+    private let waiting = Mutex(Waiting())
 
     func add(_ event: ReplyEvent) {
-        waiting.withLock { list in
-            switch (list.last, event) {
-            case (.text(let a, let whole), .text(let b, replaces: false)):
-                list[list.count - 1] = .text(a + b, replaces: whole)
-            case (.reasoning(let a), .reasoning(let b)):
-                list[list.count - 1] = .reasoning(a + b)
-            case (.loading, .loading):
-                break
-            default:
-                list.append(event)
+        waiting.withLock { w in
+            switch (event, w.kind) {
+            case (.text(let s, replaces: false), .text): w.words += s
+            case (.reasoning(let s), .reasoning): w.words += s
+            case (.text(let s, let whole), _): w.open(.text(replaces: whole), s)
+            case (.reasoning(let s), _): w.open(.reasoning, s)
+            case (.loading, _):
+                w.close()
+                if w.closed.last != .loading { w.closed.append(.loading) }
             }
         }
     }
 
     func take() -> [ReplyEvent] {
-        waiting.withLock { list in
-            defer { list = [] }
-            return list
+        waiting.withLock { w in
+            w.close()
+            defer { w = Waiting() }
+            return w.closed
         }
     }
 }
