@@ -35,11 +35,14 @@ func TestChatClientRefusesRedirects(t *testing.T) {
 	}
 }
 
-// otherWayOut matches the Swift spellings that would send a request past the
-// session's delegate: the shared session, by name or by inference, and a
-// delegate handed to one task.
+// otherWayOut matches the likely Swift spellings that would send a request past
+// the session's delegate: the shared session by name, a session inferred from a
+// declared type or a `session:` label, and a delegate handed to one task. It
+// reads lines, not Swift, so a spelling spread over lines or hidden behind an
+// alias gets past it. The one line that makes the session names a delegate too,
+// and is held to its own rule below.
 var otherWayOut = regexp.MustCompile(
-	`URLSession\s*\.\s*shared|URLSession\??\s*=\s*\.|\((for|from|with):[^)]*,\s*delegate:`)
+	`URLSession\s*\.\s*shared|URLSession\??\s*=\s*\.|session:\s*\.|\.delegate\s*=[^=]|\bdelegate:`)
 
 // madeSession matches a session being made by name.
 var madeSession = regexp.MustCompile(`URLSession\s*(\.\s*init\s*)?\(`)
@@ -49,7 +52,8 @@ var madeSession = regexp.MustCompile(`URLSession\s*(\.\s*init\s*)?\(`)
 func TestChatClientHasOneSession(t *testing.T) {
 	for _, bad := range []string{
 		"URLSession.shared.data(for: r)", "let s: URLSession = .shared", "var s: URLSession? = .init(configuration: c)",
-		"try await session.data(for: r, delegate: other)",
+		"try await session.data(for: r, delegate: other)", `session.data(for: request("/x")!, delegate: d)`,
+		"session.data(for: r, delegate: self)", "ServerBackend(base: b, session: .shared)", "task.delegate = d",
 	} {
 		if !otherWayOut.MatchString(bad) {
 			t.Errorf("the check does not see %q", bad)
@@ -68,11 +72,10 @@ func TestChatClientHasOneSession(t *testing.T) {
 			if strings.HasPrefix(line, "//") {
 				continue
 			}
-			if otherWayOut.MatchString(line) {
-				t.Errorf("client/DessauChat/%s sends a request past the delegate that refuses redirects: %s", name, line)
-			}
 			if madeSession.MatchString(line) {
 				made = append(made, name+": "+line)
+			} else if otherWayOut.MatchString(line) {
+				t.Errorf("client/DessauChat/%s sends a request past the delegate that refuses redirects: %s", name, line)
 			}
 		}
 	}

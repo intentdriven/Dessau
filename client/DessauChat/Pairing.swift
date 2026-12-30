@@ -344,9 +344,9 @@ nonisolated final class PinningDelegate: NSObject, URLSessionDelegate, URLSessio
     /// cannot be mistaken for one that did (iss-2609190110244227).
     func forgetLastPresented() { lock.withLock { _lastPresentedSPKI = nil } }
 
-    /// The app's one session: this delegate answers for it, and nothing is kept
-    /// between requests. The system would otherwise hold on to a permanent
-    /// redirect and answer from it after the server has dropped it.
+    /// The app's one session: this delegate answers for it, and no response is
+    /// cached. The system would otherwise hold on to a permanent redirect and
+    /// answer from it after the server has dropped it.
     func makeSession() -> URLSession {
         let configuration = URLSessionConfiguration.default
         configuration.urlCache = nil

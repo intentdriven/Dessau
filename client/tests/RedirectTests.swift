@@ -20,6 +20,9 @@ private struct Checks {
             print("FAIL - \(what)")
             failures.append(what)
         }
+        // Into a pipe the lines are held back, and an error thrown later would
+        // take them with it.
+        fflush(nil)
     }
 }
 
@@ -128,21 +131,32 @@ private func answer(_ status: Int, _ location: String?) -> HTTPURLResponse {
         t.check(refusedRedirect(answer(304, nil)) == nil, "nor is a response that names no address")
         let path = refusedRedirect(answer(301, "/v1/other"))
         t.check(path?.contains("different path") == true, "another path on the same server is told as that")
-        let samePort = HTTPURLResponse(
-            url: URL(string: "http://srv.example:80/v1/models")!, statusCode: 301, httpVersion: nil,
-            headerFields: ["Location": "http://srv.example/x"])!
-        t.check(refusedRedirect(samePort)?.contains("different path") == true, "a default port left out is the same server")
+        // Whatever the person typed is the same server, shown or not.
+        for (asked, location) in [
+            ("http://srv.example:80", "http://srv.example/x"), ("https://srv.example", "https://SRV.example:443/x"),
+            ("http://my_mac:8080", "/login"), ("http://[fe80::1%25en0]:8080", "/login"),
+        ] {
+            let told = refusedRedirect(HTTPURLResponse(
+                url: URL(string: asked + "/v1/models")!, statusCode: 301, httpVersion: nil,
+                headerFields: ["Location": location])!)
+            t.check(told?.contains("different path") == true, "\(location) from \(asked) is the same server")
+        }
+        t.check(refusedRedirect(answer(301, "")) == nil, "an empty address is none")
         let six = refusedRedirect(answer(307, "http://[2001:db8::1]:8080/"))
         t.check(six?.contains("http://[2001:db8::1]:8080 ") == true, "an IPv6 address is shown")
         // The chat shows this sentence as Markdown, and a host may hold its marks.
         for hostile in [
             "http://**alices-mac.local**&nbsp;&lpar;now&nbsp;at&nbsp;evil.example&rpar;/",
-            "http://*a&rlm;b*.example/", "http://al_ices_-mac.local/", "http://\u{430}lices-mac.local/",
+            "http://*a&rlm;b*.example/", "http://al_ices_-mac.local/", "http://al\u{200f}ice.local/",
+            "http://[alices-mac.local]/", "http://evil.example:999999999999999999999999/", "http://[fe80::1%25en0]/",
         ] {
             let told = refusedRedirect(answer(307, hostile))
             t.check(told.map { $0.hasPrefix("This server points to another address") } == true,
-                    "a host with other characters is not shown: \(hostile)")
+                    "an address that is not plainly one is not shown: \(hostile)")
         }
+        let lookalike = refusedRedirect(answer(307, "http://\u{430}lices-mac.local/"))
+        t.check(lookalike?.contains("http://xn--") == true && lookalike?.contains("\u{430}") == false,
+                "a letter of another alphabet shows as its plain coded form")
         let named = refusedRedirect(answer(307, "https://someone:secret@example.com:8443/a/b?c=d"))
         t.check(named?.contains("https://example.com:8443 ") == true, "only scheme, host and port are shown")
         t.check(named?.contains("secret") == false, "nothing else the server wrote is")

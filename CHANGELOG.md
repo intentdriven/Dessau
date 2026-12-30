@@ -63,9 +63,9 @@ GitHub release notes.
 - **Dessau Chat no longer follows a server to another address.** `impact: fix`.
   When the server Bob chose answered with a redirect, the client repeated the
   request at the new address, and for two kinds of redirect that included the
-  whole conversation, without a word. It now sends nothing there and names the
-  address, so Bob can decide whether to enter it himself. The API key was not
-  passed on (iss-2612302115562594).
+  whole conversation, without a word. It now sends nothing there and says so,
+  naming the address where it is a plain one, so Bob can decide whether to
+  enter it. The API key was not passed on (iss-2612302115562594).
 - **A client's request no longer waits behind the tool-call check.** `impact: fix`.
   When Bob's request arrives on a model while Dessau is asking it whether it
   can call tools, the check stops and lets the model go at once, and asks
