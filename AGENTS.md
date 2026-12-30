@@ -227,10 +227,12 @@ Swift client build only there.
   in a new PR, and before a merged branch is deleted its head is checked to
   be an ancestor of `main`.
 - **The commit gates live in `.githooks/`** (`git config core.hooksPath
-  .githooks`): `pre-commit` refuses a commit whose `user.name`/`user.email`
-  diverge from the identity pinned in `.abcd/config/identity.json` — a pin that
-  is present but unreadable blocks, a repository with no pin is unaffected —
-  and then runs the private name guard.
+  .githooks`): `pre-commit` refuses a commit whose author or committer
+  diverges from the identity you recorded on your own machine under
+  `~/.abcd.noindex/` (`abcd ahoy install` records it; the repository names
+  nobody) — a record that is present but unreadable blocks, and with no record
+  the hook says the identity was not checked — and then runs the private name
+  guard.
 - **Releases and tags are kept on different terms.** Only the current release
   stays published; an older one is deleted once it is superseded, and its TAG
   is kept. The tag is what makes a previous version investigable — it can be
