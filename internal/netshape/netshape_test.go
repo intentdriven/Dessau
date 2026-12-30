@@ -70,6 +70,12 @@ func TestPrivateNetworkNeedsBothTheRangeAndATunnel(t *testing.T) {
 			want:   "",
 		},
 		{
+			name:   "a tunnel carrying a private address is some other tunnel too",
+			ifaces: []Interface{iface("utun0", "10.0.0.5")}, // abcd-lint:allow: RFC 1918 private range; a documentation address would not show a rule that trusts the home network
+			ip:     "10.0.0.5",                              // abcd-lint:allow: RFC 1918 private range; a documentation address would not show a rule that trusts the home network
+			want:   "",
+		},
+		{
 			name:   "the LAN address beside a tunnel is not marked",
 			ifaces: []Interface{iface("utun4", tunnelAddr), iface("en0", "192.0.2.5")},
 			ip:     "192.0.2.5",
@@ -190,7 +196,7 @@ func TestAddrsReflectsTheCurrentInterfaceList(t *testing.T) {
 
 // An interface that is down is an interface nothing routes to, and its
 // addresses are still configured on it. A tunnel whose daemon was killed is
-// the case that matters: the utun stays behind holding its 100.64.0.0/10 // abcd-lint:allow: RFC 6598 shared address space, the range the classifier is about
+// the case that matters: the utun stays behind holding its shared-range
 // address, both halves of the signal are still true of it, and marking it
 // would put "private network" on an address this server does not answer on —
 // which is the one failure the mark exists to avoid.

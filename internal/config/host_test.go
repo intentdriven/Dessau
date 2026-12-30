@@ -163,6 +163,8 @@ func TestExposedToLANReadsEverySpellingOfALoopbackBind(t *testing.T) {
 		{"[::]", true, "and bracketed"},
 		{"192.0.2.10", true, "a specific LAN address is as reachable as the wildcard"},
 		{"198.51.100.5", true, "so is this one"},
+		{"192.168.1.10", true, "a home network is still a network"}, // abcd-lint:allow: RFC 1918 private range; a documentation address would not show a rule that trusts the home network
+		{"[fd00::1]", true, "and so is a private IPv6 one"},         // abcd-lint:allow: RFC 4193 private range; a documentation address would not show a rule that trusts the home network
 		{"fe80::1", true, "link-local is not loopback"},
 		{"[fe80::1]", true, "nor bracketed"},
 		{"[fe80::1%en0]", true, "nor with a zone"},
