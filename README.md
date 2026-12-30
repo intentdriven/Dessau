@@ -344,5 +344,3 @@ make lint        # fmt + vet + test
 <!-- BEGIN ABCD:licence sha256=ed02ca2c7708e306e3cf0bfdc952c85ab0ec4398780f0b7d7ee56e3b6631e50b -->
 Licensed under the MIT License; see [LICENSE](LICENSE).
 <!-- END ABCD:licence -->
-
-MIT. See [`LICENSE`](LICENSE).
