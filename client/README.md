@@ -212,6 +212,8 @@ you to approve the first time the picker looks for a server.
 - `DessauChat/ReplyStream.swift` — reads that stream away from the window's own
   thread and hands over what has arrived a few times a second, so a fast model's
   answer is shown when it is ready.
+- `DessauChat/Redirects.swift` — what the client says when a server points it to
+  another address, which it never follows.
 - `DessauChat/Discovery.swift` — what both clients know about the local
   network: the service type, the browse, and resolving the server a person
   picked to an address, all on the Network framework.

@@ -265,7 +265,7 @@ struct ServerBackend: ChatBackend {
             if http.statusCode == 401 {
                 throw BackendMessage(text: "This server needs an API key; add it in Settings.")
             }
-            throw BackendMessage(text: "Server returned HTTP \(http.statusCode).")
+            throw BackendMessage(text: refusedRedirect(http) ?? "Server returned HTTP \(http.statusCode).")
         }
         // Read off the main actor and handed over a few times a second
         // (ReplyStream.swift), so a fast model never outruns the window.
