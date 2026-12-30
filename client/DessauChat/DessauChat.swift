@@ -276,7 +276,7 @@ final class AppModel: ObservableObject {
         // takes no delegate at all, which is why nothing here uses it any more.
         let pinning = PinningDelegate()
         self.pinning = pinning
-        self.session = URLSession(configuration: .default, delegate: pinning, delegateQueue: nil)
+        self.session = pinning.makeSession()
         if let legacy = UserDefaults.standard.string(forKey: "apiKey"), !legacy.isEmpty {
             Keychain.write(legacy)
             UserDefaults.standard.removeObject(forKey: "apiKey")

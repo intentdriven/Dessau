@@ -3,6 +3,7 @@ package archtest_test
 import (
 	"os/exec"
 	"path/filepath"
+	"regexp"
 	"strings"
 	"testing"
 )
@@ -10,9 +11,9 @@ import (
 // The chat client never follows a redirect (iss-2612302115562594): URLSession
 // does so by itself, and on a 307 or 308 the conversation went with the request
 // to a host nobody chose. The client has no test target of its own, so a Swift
-// main asks stand-in servers through the app's own session delegate. These two
-// tests are how that check reaches CI: one runs it, the other holds every
-// request of the client to that delegate.
+// main asks stand-in servers through the app's own session. These tests are how
+// that check reaches CI: one runs it, one holds the client to that session, and
+// one holds it to telling the person.
 
 // TestChatClientRefusesRedirects runs client/tests/redirects.sh. Without
 // Xcode's Swift toolchain there is nothing to compile with, and the test says it
@@ -34,28 +35,63 @@ func TestChatClientRefusesRedirects(t *testing.T) {
 	}
 }
 
+// otherWayOut matches the Swift spellings that would send a request past the
+// session's delegate: the shared session, by name or by inference, and a
+// delegate handed to one task.
+var otherWayOut = regexp.MustCompile(
+	`URLSession\s*\.\s*shared|URLSession\??\s*=\s*\.|\((for|from|with):[^)]*,\s*delegate:`)
+
+// madeSession matches a session being made by name.
+var madeSession = regexp.MustCompile(`URLSession\s*(\.\s*init\s*)?\(`)
+
 // TestChatClientHasOneSession holds the client to the session whose delegate
-// refuses redirects: a second one, or the shared one, would follow them.
+// refuses redirects: another one would follow them.
 func TestChatClientHasOneSession(t *testing.T) {
-	made := 0
+	for _, bad := range []string{
+		"URLSession.shared.data(for: r)", "let s: URLSession = .shared", "var s: URLSession? = .init(configuration: c)",
+		"try await session.data(for: r, delegate: other)",
+	} {
+		if !otherWayOut.MatchString(bad) {
+			t.Errorf("the check does not see %q", bad)
+		}
+	}
+	for _, made := range []string{"URLSession(configuration: c)", "URLSession.init(configuration: c)"} {
+		if !madeSession.MatchString(made) {
+			t.Errorf("the check does not see %q", made)
+		}
+	}
+
+	var made []string
 	for name, src := range clientSources(t, repoRootDir(t)) {
 		for _, line := range strings.Split(src, "\n") {
-			if strings.HasPrefix(strings.TrimSpace(line), "//") {
+			line = strings.TrimSpace(line)
+			if strings.HasPrefix(line, "//") {
 				continue
 			}
-			if strings.Contains(line, "URLSession.shared") {
-				t.Errorf("client/DessauChat/%s uses URLSession.shared, which follows redirects", name)
+			if otherWayOut.MatchString(line) {
+				t.Errorf("client/DessauChat/%s sends a request past the delegate that refuses redirects: %s", name, line)
 			}
-			if strings.Contains(line, "URLSession(") {
-				made++
-				if !strings.Contains(line, "delegate: pinning") {
-					t.Errorf("client/DessauChat/%s makes a session without the delegate that refuses redirects: %s",
-						name, strings.TrimSpace(line))
-				}
+			if madeSession.MatchString(line) {
+				made = append(made, name+": "+line)
 			}
 		}
 	}
-	if made != 1 {
-		t.Errorf("the client makes %d URL sessions, want exactly 1", made)
+	if len(made) != 1 || !strings.HasPrefix(made[0], "Pairing.swift: ") || !strings.Contains(made[0], "delegate: self") {
+		t.Errorf("the client makes these URL sessions, want only the one PinningDelegate.makeSession makes: %q", made)
+	}
+}
+
+// TestChatClientTellsOfARefusedRedirect holds the three places that show a
+// server's refusal to saying where a redirect pointed. Without it a person sees
+// a bare "HTTP 307" and cannot know what to do.
+func TestChatClientTellsOfARefusedRedirect(t *testing.T) {
+	sources := clientSources(t, repoRootDir(t))
+	for name, want := range map[string]int{
+		"Backends.swift":   1, // the reply
+		"DessauChat.swift": 2, // connecting, and pairing
+	} {
+		if got := strings.Count(sources[name], "refusedRedirect(http) ??"); got != want {
+			t.Errorf("client/DessauChat/%s tells of a refused redirect in %d places, want %d", name, got, want)
+		}
 	}
 }

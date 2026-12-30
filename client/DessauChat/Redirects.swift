@@ -32,12 +32,19 @@ nonisolated func refusedRedirect(_ response: HTTPURLResponse) -> String? {
 }
 
 /// Scheme, host and port alone: a path or a user name in the address is the
-/// server's own text, and none of it helps a person decide. The host stays
-/// percent-encoded, so it cannot carry a line break or a hidden character.
+/// server's own text, and none of it helps a person decide. A host is taken
+/// only when it is made of the characters a host name or an IP address needs.
+/// The chat shows the sentence as Markdown, where a legal host such as
+/// `*a&rlm;b*` could dress itself up as another address. The port is left out
+/// when it is the scheme's own, so one server is not taken for two.
 nonisolated private func origin(of url: URL) -> String? {
     guard let scheme = url.scheme?.lowercased(), scheme == "http" || scheme == "https",
           let host = url.host(percentEncoded: true)?.lowercased(), !host.isEmpty
     else { return nil }
-    let shown = host.contains(":") && !host.hasPrefix("[") ? "[\(host)]" : host
-    return "\(scheme)://\(shown)" + (url.port.map { ":\($0)" } ?? "")
+    let bare = host.trimmingCharacters(in: CharacterSet(charactersIn: "[]"))
+    let isIPv6 = bare.contains(":")
+    let allowed = isIPv6 ? "0123456789abcdef:." : "abcdefghijklmnopqrstuvwxyz0123456789.-"
+    guard !bare.isEmpty, bare.allSatisfy(allowed.contains) else { return nil }
+    let port = url.port.flatMap { $0 == (scheme == "https" ? 443 : 80) ? nil : ":\($0)" } ?? ""
+    return "\(scheme)://" + (isIPv6 ? "[\(bare)]" : bare) + port
 }

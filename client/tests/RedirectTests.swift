@@ -24,14 +24,18 @@ private struct Checks {
 }
 
 /// A server on the loopback address that keeps every request it is sent and
-/// answers each with the same head.
+/// answers each with the head it is given, which can be changed.
 nonisolated private final class StandIn: Sendable {
     private let listener: NWListener
     private let requests = Mutex<[String]>([])
+    private let head: Mutex<String>
     var received: [String] { requests.withLock { $0 } }
     var address: String { "http://127.0.0.1:\(listener.port!.rawValue)" }
 
-    init(answering head: String) async throws {
+    func answer(_ next: String) { head.withLock { $0 = next } }
+
+    init(answering first: String) async throws {
+        head = Mutex(first)
         let parameters = NWParameters.tcp
         parameters.requiredLocalEndpoint = .hostPort(host: "127.0.0.1", port: .any)
         listener = try NWListener(using: parameters)
@@ -39,7 +43,7 @@ nonisolated private final class StandIn: Sendable {
         listener.stateUpdateHandler = { state.yield($0) }
         listener.newConnectionHandler = { [weak self] connection in
             connection.start(queue: .global())
-            self?.read(connection, "", head)
+            self?.read(connection, "")
         }
         listener.start(queue: .global())
         for await now in states {
@@ -48,17 +52,19 @@ nonisolated private final class StandIn: Sendable {
         }
     }
 
-    private func read(_ connection: NWConnection, _ sofar: String, _ head: String) {
+    private func read(_ connection: NWConnection, _ sofar: String) {
         connection.receive(minimumIncompleteLength: 1, maximumLength: 65536) { [weak self] data, _, done, _ in
             let all = sofar + String(decoding: data ?? Data(), as: UTF8.self)
             let parts = all.components(separatedBy: "\r\n\r\n")
             let length = parts[0].lowercased().components(separatedBy: "content-length: ").dropFirst().first
                 .flatMap { Int($0.prefix { $0.isNumber }) } ?? 0
+            guard let self else { return connection.cancel() }
             guard parts.count > 1, parts[1].utf8.count >= length else {
-                if done { connection.cancel() } else { self?.read(connection, all, head) }
+                if done { connection.cancel() } else { self.read(connection, all) }
                 return
             }
-            self?.requests.withLock { $0.append(all) }
+            self.requests.withLock { $0.append(all) }
+            let head = self.head.withLock { $0 }
             connection.send(
                 content: Data("HTTP/1.1 \(head)\r\nContent-Length: 0\r\nConnection: close\r\n\r\n".utf8),
                 completion: .contentProcessed { _ in connection.cancel() })
@@ -84,7 +90,7 @@ private func answer(_ status: Int, _ location: String?) -> HTTPURLResponse {
 @main struct RedirectTests {
     static func main() async throws {
         var t = Checks()
-        let session = URLSession(configuration: .ephemeral, delegate: PinningDelegate(), delegateQueue: nil)
+        let session = PinningDelegate().makeSession()
 
         // The stand-ins and the session work at all: without this, a second
         // server that got nothing would prove nothing.
@@ -107,10 +113,36 @@ private func answer(_ status: Int, _ location: String?) -> HTTPURLResponse {
             }
         }
 
+        // A permanent redirect is one the system would keep and answer from by
+        // itself, telling a person about a redirect the server has dropped.
+        for status in ["301 Moved", "308 Permanent"] {
+            let server = try await StandIn(answering: "\(status)\r\nLocation: http://192.0.2.20/")
+            let models = URLRequest(url: URL(string: server.address + "/v1/models")!, timeoutInterval: 10)
+            _ = try await session.data(for: models)
+            server.answer("200 OK")
+            let (_, again) = try await session.data(for: models)
+            t.check((again as? HTTPURLResponse)?.statusCode == 200, "\(status): once dropped, it is not told again")
+        }
+
         t.check(refusedRedirect(answer(200, "http://192.0.2.20/")) == nil, "an answer is not a redirect")
         t.check(refusedRedirect(answer(304, nil)) == nil, "nor is a response that names no address")
         let path = refusedRedirect(answer(301, "/v1/other"))
         t.check(path?.contains("different path") == true, "another path on the same server is told as that")
+        let samePort = HTTPURLResponse(
+            url: URL(string: "http://srv.example:80/v1/models")!, statusCode: 301, httpVersion: nil,
+            headerFields: ["Location": "http://srv.example/x"])!
+        t.check(refusedRedirect(samePort)?.contains("different path") == true, "a default port left out is the same server")
+        let six = refusedRedirect(answer(307, "http://[2001:db8::1]:8080/"))
+        t.check(six?.contains("http://[2001:db8::1]:8080 ") == true, "an IPv6 address is shown")
+        // The chat shows this sentence as Markdown, and a host may hold its marks.
+        for hostile in [
+            "http://**alices-mac.local**&nbsp;&lpar;now&nbsp;at&nbsp;evil.example&rpar;/",
+            "http://*a&rlm;b*.example/", "http://al_ices_-mac.local/", "http://\u{430}lices-mac.local/",
+        ] {
+            let told = refusedRedirect(answer(307, hostile))
+            t.check(told.map { $0.hasPrefix("This server points to another address") } == true,
+                    "a host with other characters is not shown: \(hostile)")
+        }
         let named = refusedRedirect(answer(307, "https://someone:secret@example.com:8443/a/b?c=d"))
         t.check(named?.contains("https://example.com:8443 ") == true, "only scheme, host and port are shown")
         t.check(named?.contains("secret") == false, "nothing else the server wrote is")
