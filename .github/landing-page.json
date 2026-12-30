@@ -1,5 +1,7 @@
 {
   "highlight": "Runs on your own Mac",
+  "color": "#c93022",
+  "background": ["#ebe8df", "#f5c518", "#b4b6bb", "#2b5daa", "#e63329"],
   "footer": [
     { "label": "Getting started", "file": "docs/getting-started.md" },
     { "label": "Guides", "file": "docs" },
