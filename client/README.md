@@ -209,6 +209,9 @@ you to approve the first time the picker looks for a server.
 - `DessauChat/Backends.swift` — the two answerers: the Mac's own model through
   the Foundation Models framework, and a server over `GET /v1/models` and
   `POST /v1/chat/completions` with `stream: true`, parsed as SSE.
+- `DessauChat/ReplyStream.swift` — reads that stream away from the window's own
+  thread and hands over what has arrived a few times a second, so a fast model's
+  answer is shown when it is ready.
 - `DessauChat/Discovery.swift` — what both clients know about the local
   network: the service type, the browse, and resolving the server a person
   picked to an address, all on the Network framework.
