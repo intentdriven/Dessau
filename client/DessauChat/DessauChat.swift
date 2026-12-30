@@ -513,7 +513,7 @@ final class AppModel: ObservableObject {
         let (data, resp) = try await session.data(for: req)
         guard let http = resp as? HTTPURLResponse else { throw PairingError.badAnswer }
         guard http.statusCode == 200 else {
-            throw PairingError.refused(serverMessage(in: data)
+            throw PairingError.refused(refusedRedirect(http) ?? serverMessage(in: data)
                 ?? "That server refused the pairing request.")
         }
         guard let answer = try? JSONDecoder().decode(PairAnswer.self, from: data),
@@ -634,7 +634,8 @@ final class AppModel: ObservableObject {
                 connected = false; return
             }
             guard http.statusCode == 200 else {
-                status = "Server returned HTTP \(http.statusCode)."; connected = false; return
+                status = refusedRedirect(http) ?? "Server returned HTTP \(http.statusCode)."
+                connected = false; return
             }
             let list = try JSONDecoder().decode(ModelsResponse.self, from: data)
             models = list.data.map(\.id).sorted()
