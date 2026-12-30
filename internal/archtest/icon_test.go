@@ -80,7 +80,7 @@ func TestAppIconIsCommittedAndBuildable(t *testing.T) {
 // The .icns is a rasterization of build/icon.svg, and nothing at build time
 // re-derives it. mkicon.sh records the hash of the art it rasterized, so editing
 // the SVG without rerunning `make icon` is visible here rather than in a Dock
-// icon that no longer matches the landing page's mark.
+// icon that no longer matches the art.
 func TestAppIconMatchesTheCommittedArt(t *testing.T) {
 	repoRoot, err := filepath.Abs("../..")
 	if err != nil {
@@ -103,12 +103,10 @@ func TestAppIconMatchesTheCommittedArt(t *testing.T) {
 // TestControlPanelMarkMatchesTheAppIcon holds the control panel's header mark
 // and its favicon to build/icon.svg, the declared source of the drawing.
 //
-// internal/sitetest already holds the WEBSITE's mark to that file, so the page
-// and the Dock icon cannot disagree. The control panel was outside that check
-// and drifted: it carried a different arrangement (a red circle where the icon
+// The control panel was once outside any such check and drifted: it carried a different arrangement (a red circle where the icon
 // has a yellow triangle, a downward blue triangle where the icon has a square)
 // in a different palette, so the app a user looked at every day showed a
-// different logo from the one on its own website and in its own Dock tile.
+// different logo from the one in its own Dock tile.
 //
 // The mark is compared by the shapes' own coordinates rather than by rendering:
 // the panel uses the icon's viewBox so the two files carry the same numbers,

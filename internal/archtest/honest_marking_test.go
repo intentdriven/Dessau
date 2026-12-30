@@ -85,9 +85,8 @@ var vendorNames = []string{
 }
 
 // allowDirective is this repository's own spelling of a line-scoped exemption:
-// site-src/index.html.tmpl already carries "<!-- abcd-lint:allow: SVG path
-// coordinates, not addresses -->" for the privacy scan, and abcd's README uses
-// the same idiom. Following it rather than inventing a second one means a
+// the privacy scan reads the same marker, and abcd's README uses the same
+// idiom. Following it rather than inventing a second one means a
 // reader who has seen one marker has seen them all, and it means the marker
 // costs nothing to a renderer: an HTML comment is invisible in Markdown and in
 // HTML alike.
@@ -134,28 +133,6 @@ func allowedReason(line string) string {
 		reason = strings.TrimSpace(strings.TrimSuffix(reason, closer))
 	}
 	return reason
-}
-
-// markerIsHonouredIn reports whether an allow marker on a line of this surface
-// means anything.
-//
-// It does not in site-src/ui.json, and that is a decision rather than an
-// oversight. JSON has no comment syntax, so a marker written there would have
-// to live inside a value — and every value in that file is a LABEL that
-// cmd/dessau-site renders verbatim onto the public landing page, which would
-// put the words "abcd-lint:allow" in front of every reader of it. The
-// alternative, a sibling key, would be a second convention for one file. There
-// is no need for either: ui.json's own _purpose says it holds labels and that
-// every sentence the page asserts comes from somewhere else, so a mention that
-// wants explaining belongs in site-src/index.html.tmpl, which is HTML and can
-// carry the ordinary marker on the line the mention is on.
-//
-// Everything else this rule scans — Markdown, HTML, and the panel's script —
-// has a comment syntax, and allowedReason reads the directive out of any of
-// them because it looks for the directive text rather than for the comment
-// wrapping it.
-func markerIsHonouredIn(surface string) bool {
-	return !strings.HasSuffix(surface, ".json")
 }
 
 // exposureClaims are the shapes a sentence takes when it tells an operator
@@ -250,9 +227,8 @@ func scanSurfaces(t *testing.T, root string) (vendors, claims []claim, passages 
 		t.Fatalf("found %d prose surfaces and %d script surfaces under %s — the scan is asserting nothing", len(prose), len(scripts), root)
 	}
 	for _, s := range append(append([]docSurface{}, prose...), scripts...) {
-		honoursMarkers := markerIsHonouredIn(s.name)
 		for _, line := range strings.Split(strings.ReplaceAll(s.text, "\r\n", "\n"), "\n") {
-			if honoursMarkers && allowedReason(line) != "" {
+			if allowedReason(line) != "" {
 				continue
 			}
 			lower := strings.ToLower(line)
@@ -482,26 +458,6 @@ func TestTheClaimScanCatchesWhatItSaysItCatches(t *testing.T) {
 			"\n<p>An address on a private network is protected.</p>\n",
 		},
 		{
-			"a claim in the landing page's template, which is scanned by nothing",
-			"site-src/index.html.tmpl",
-			"\n<p>An address on a private network is encrypted.</p>\n",
-		},
-		{
-			"a claim in a label the landing page renders",
-			"site-src/ui.json",
-			"\n{\"mark_note\": \"A private network address is safe to hand out.\"}\n",
-		},
-		{
-			"a vendor named in the landing page's template",
-			"site-src/index.html.tmpl",
-			"\n<p>Dessau marks the address Tailscale gave this Mac.</p>\n",
-		},
-		{
-			"a vendor named in a landing page label",
-			"site-src/ui.json",
-			"\n{\"mark_note\": \"Your tailnet address\"}\n",
-		},
-		{
 			"a vendor named in a subdirectory of docs/",
 			"docs/guides/mesh-networks.md",
 			"# Mesh networks\n\nDessau marks the address your tailnet gave this Mac.\n",
@@ -557,12 +513,6 @@ func TestOnlyAReasonedMarkerExemptsAVendorNameAndNothingExemptsAClaim(t *testing
 			false,
 		},
 		{
-			"a vendor name with a reasoned marker, in the landing page's template",
-			"site-src/index.html.tmpl",
-			"\n<p>Tested against Tailscale.</p> <!-- abcd-lint:allow: a page is written by a person who can say what was tested -->\n",
-			false,
-		},
-		{
 			"a vendor name with a reasoned marker in the script's own comment syntax",
 			"internal/ui/static/app.js",
 			"\nconst TESTED_AGAINST = 'Tailscale'; // abcd-lint:allow: a person wrote down what was tested\n",
@@ -596,12 +546,6 @@ func TestOnlyAReasonedMarkerExemptsAVendorNameAndNothingExemptsAClaim(t *testing
 			"a vendor name with no marker at all",
 			"docs/guides/mesh-networks.md",
 			"# Mesh networks\n\nDessau was tested against Tailscale.\n",
-			true,
-		},
-		{
-			"a vendor name in a landing-page label, where the marker is not honoured",
-			"site-src/ui.json",
-			"\n{\"mark_note\": \"Your Tailscale address <!-- abcd-lint:allow: a page is written by a person -->\"}\n",
 			true,
 		},
 		{
@@ -710,8 +654,6 @@ func plantedTree(t *testing.T, where, plant string) string {
 	for _, rel := range []string{
 		"docs", "README.md",
 		filepath.FromSlash("internal/ui/static"),
-		filepath.FromSlash("site-src/index.html.tmpl"),
-		filepath.FromSlash("site-src/ui.json"),
 	} {
 		copyTree(t, filepath.Join(src, rel), filepath.Join(dst, rel))
 	}
@@ -863,13 +805,6 @@ type docSurface struct {
 // and a page in docs/guides/ was scanned by nothing at all. README.md is here
 // because it is the first page anybody reads and it was scanned by nothing
 // either.
-//
-// site-src/index.html.tmpl and site-src/ui.json are here for the same reason,
-// found by the review after the one that added the README: they render into
-// the landing page that is publicly deployed, which is the most read prose
-// this project has and was scanned by nothing at all. Neither carries claim
-// vocabulary today, which is what "scanned by nothing" costs — it costs
-// nothing until it does.
 func proseSurfaces(t *testing.T, root string) []docSurface {
 	t.Helper()
 	var out []docSurface
@@ -894,8 +829,6 @@ func proseSurfaces(t *testing.T, root string) []docSurface {
 	for _, rel := range []string{
 		"README.md",
 		"internal/ui/static/index.html",
-		"site-src/index.html.tmpl",
-		"site-src/ui.json",
 	} {
 		out = append(out, docSurface{name: rel, text: readText(t, filepath.Join(root, filepath.FromSlash(rel)))})
 	}

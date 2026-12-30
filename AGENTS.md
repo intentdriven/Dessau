@@ -5,16 +5,20 @@
   Managed by abcd (Agent-Based Configuration for Development).
   Do NOT hand-edit content inside the abcd-managed fences — `/abcd:ahoy`
   silently overwrites this block on drift (per itd-3). Per-repo rule
-  customisation goes in <repo>/.abcd/rules.json instead.
+  customisation goes in <repo>/.abcd/rules.json instead, and machine-wide
+  customisation in ~/.abcd.noindex/rules.json.
 -->
 
 ## abcd rule loader
 
 This repository uses the abcd modular rules loader. On `UserPromptSubmit`, a hook
 recall-matches the prompt against keyword triggers declared in the plugin-bundled
-default domains and `<repo>/.abcd/rules.json`, and injects only the matched
-domain rules into context — instead of force-loading the full ruleset every turn.
-A prompt that matches no domain injects nothing (zero added tokens).
+default domains, the machine's `~/.abcd.noindex/rules.json` and `<repo>/.abcd/rules.json`,
+and injects only the matched domain rules, then the memory it recalls —
+instead of the full ruleset every turn.
+A prompt that matches no domain injects no rules. Output stays under the host's
+10,000-character cap: a domain that does not fit shrinks to its first rule or the
+command alone, or waits a turn.
 
 - Inspect rules: `abcd rules` renders the active set; `abcd rules <DOMAIN>`
   (case-insensitive) scopes to one domain.
@@ -27,12 +31,41 @@ A prompt that matches no domain injects nothing (zero added tokens).
   diagnostic on stderr naming it — it would otherwise inject a heading-only
   block, which reads as a domain that says nothing. The rest of the file still
   loads; `{"state": "dormant"}` is the way to silence a domain deliberately.
-- Provenance: a domain the override names (rules replaced, state changed, or a
-  custom domain) renders as `## NAME (repo override)` wherever it appears: the
-  injected block, `abcd rules`, and the hook's diagnostic; `abcd rules --json`
-  carries `"source": "repo"` for it and `"source": "bundled"` for an untouched
-  default.
-- Kill switch: set `"disabled": true` at the top of `.abcd/rules.json`.
+- Machine-wide overrides: `~/.abcd.noindex/rules.json` takes the same schema and holds
+  the conventions shared by every repo on the machine. The layers apply in
+  order — bundled defaults, then `~/.abcd.noindex/rules.json`, then
+  `<repo>/.abcd/rules.json` — each replacing a field wholesale, so the repo wins
+  a field both set and a repo `dormant` state or kill switch holds against a
+  user layer. The file is read only when it is a regular file this account owns
+  that no one else can write, within 256 KiB; a file failing that, or failing to
+  parse or validate, fails the load loudly and the hook injects nothing. Absent,
+  it costs nothing and nothing is created; a `HOME` or `~/.abcd.noindex` this account
+  cannot search reads as absent. A dotfiles-symlinked `~/.abcd.noindex` can never host
+  a `rules.json`: the file is refused behind a symlinked `~/.abcd.noindex`, and only a
+  symlinked `~/.abcd.noindex` with no `rules.json` in it is spared, reading as absent.
+- Provenance: a domain an override names (rules replaced, state changed, or a
+  custom domain) renders as `## NAME (user override)` or
+  `## NAME (repo override)`, after the last layer that named it, wherever it
+  appears: the injected block, `abcd rules`, and the hook's diagnostic;
+  `abcd rules --json` carries `"source": "user"` or `"source": "repo"` for it
+  and `"source": "bundled"` for an untouched default.
+- Kill switch: set `"disabled": true` at the top of `.abcd/rules.json`; at the
+  top of `~/.abcd.noindex/rules.json` it silences every repo on the machine, and no repo
+  file re-enables it.
+- Foreign-uid roots: the loader and the shell guard read `.abcd/` from the
+  repository root resolved for the session, never from a directory above the
+  working tree. Where git cannot answer for that tree — a checkout owned by
+  another uid, a container bind mount — the root is recovered from the `.git`
+  marker instead, and a root the caller does not own is REFUSED: the session
+  takes its own working directory as the root, nothing above it is read, and one
+  line on stderr names what was refused. The refusal bounds the walk, not the
+  working directory: a `.abcd/` there is still read, so a session started AT the
+  refused root reads that root's configuration, over `~/.abcd.noindex/rules.json` for
+  the rules. Re-admit such a checkout deliberately, from
+  an account you control:
+  `mkdir -p ~/.abcd.noindex && printf '%s\n' '<checkout>' >> ~/.abcd.noindex/trusted-roots`
+  (one absolute path per line; `#` starts a comment). Only your home declares
+  it — a file inside the checkout can never vouch for the checkout.
 - Explicit activation: start a prompt with `*<DOMAIN>` (e.g. `*COMMITTING`,
   `*PII`) to inject that domain unconditionally — overrides a `dormant` state,
   but never the kill switch.
@@ -40,22 +73,55 @@ A prompt that matches no domain injects nothing (zero added tokens).
 ### Default domains
 
 `COMMITTING`, `DOCUMENTATION`, `ROADMAP`, `ISSUES`, `INTENTS`, `LIFEBOAT`, `PII`,
-`OPINIONS`. Each carries recall keywords and its rules, bundled in the abcd
-binary; a repo overrides them per-field via `.abcd/rules.json`. `OPINIONS`
-points at the canonical conventions under `.abcd/development/principles/` rather
-than copying them.
+`OPINIONS`, `LOAD`, `SHELL`, `GRILL`, `SCRATCH`, `LEAVING`, `ANSWERING`. Each carries recall keywords and rules, bundled in the
+binary; a repo overrides them per-field via `.abcd/rules.json`.
+`OPINIONS` points at the canonical conventions under
+`.abcd/development/principles/` rather than copying them. `LOAD` carries the
+trust rule for load experiments: one owned process group killed together through
+a re-checked handle and never by pattern, clean proven by what is running, and
+explicit consent with a cap below the core count on a live development machine;
+and the load gate a preflight waits at: as many whole runs at once as the
+person's own `load.preflights` in `~/.abcd.noindex/config.json` allows (one by
+default, four at most, never a repository's), a test of a few named
+packages on its own limit, giving an overdue whole run five minutes at most, race stages kept apart among
+checkouts with the race gate (one at a time per account, or `load.race_runs`,
+and across accounts all but a narrow window), and no test stage started under memory
+pressure at or above the person's own floor.
+`SHELL` is generated from the hazard registry `abcd guard` enforces, and recalls on
+the commands it names (`rm`, `git push`, `pkill`, …) and on shell work. Ahead of time
+it sends a line about the guard and the rules that only warn; what the guard refuses,
+an unprovable delete included, reaches the agent at the refusal, and `abcd rules
+SHELL` lists every rule. With the guard off, it sends what fits.
+`GRILL` carries the asking rules every abcd interview follows (one thing at a
+time, the thing being decided quoted in full before the question, options that
+widen rather than recommend); it is generated from the same limits the question
+check in `abcd guard hook` enforces, and recalls on words of asking and
+choosing, so it lands in most sessions. A repository that does not want it
+silences it with `{"GRILL": {"state": "dormant"}}` in `.abcd/rules.json`.
+`SCRATCH` says where a session's working files go: what is rerun or read later
+goes in the main checkout's `.abcd/.work.local/scratch/` (or `logs/`) or under
+`~/.abcd.noindex/`, never in a linked worktree's local tier, which `git
+worktree remove` deletes; a commit message stays in its worktree's tier. A test
+copy, or other file an agent reads back, goes in a directory it makes under
+`~/.abcd.noindex/`, keyed on the root-commit SHA (`mktemp -d`, or a mkdir that
+fails if the name exists), never a shared conventional name, removed by its exact
+path, and never in the host's shared scratchpad, not even for one turn. Its
+second rule sends an agent to abcd's commands before it writes a helper script.
 
 ### Reset triggers
 
 `SessionStart` and `PreCompact` clear the per-session dedup ledger, so a matched
 domain re-injects on the next prompt (the event-driven refresh that recovers
-after compaction). Within a session the hook does not re-inject unchanged rules.
+after compaction). Within a session a domain still in force whose rules were sent is not
+re-injected unchanged, short of the backstop; one that leaves the active set (deleted, renamed, made
+dormant, or a `*<DOMAIN>` activation the next prompt does not repeat) is
+injected again when it returns.
 
 For internals see `.abcd/development/brief/05-internals/03-configuration.md`.
 
 <!-- END ABCD -->
 
-Download MLX models on your Mac and serve them to the rest of your network — an OpenAI-compatible endpoint, in a menu-bar app.
+Download MLX models on your Mac and serve them to the rest of your network.
 
 ## What this repository is
 
@@ -120,14 +186,17 @@ Swift client build only there.
   committed record (decisions in `decisions/`, promoted to MADR ADRs as
   `decisions/adrs/NNNN-title.md` when architecture-shaping; dated plans and
   research notes as `YYYY-MM-DD-topic.md`). `.abcd/work/` is committed shared
-  working state: `CONTEXT.md` (orientation for a fresh session), `DECISIONS.md`
-  (append-only, one dated line per decision), `issues/` (the issue ledger —
-  folder membership is the status signal). `.abcd/.work.local/` is gitignored,
+  working state: `CONTEXT.md` (orientation for a fresh session), `decisions/`
+  (one file per decision), `issues/` (the issue ledger — folder membership is
+  the status signal). `.abcd/.work.local/` is gitignored,
   per-machine ephemera: `NEXT.md` handover, `scratch/`, `logs/` — runtime
   artefacts (logs, traces, scratch output) go here, never in tracked
   directories.
-- **Decisions:** one dated line in `.abcd/work/DECISIONS.md` at the time the
-  decision is made; promote architecture-shaping ones to an ADR. An ADR is
+- **Decisions:** one file each in `.abcd/work/decisions/`, recorded with
+  `abcd decide "<text>"` at the time the decision is made and never edited
+  after; a correction is a new decision. `.abcd/work/DECISIONS.md` is frozen
+  earlier history: read it, add nothing to it. Promote architecture-shaping
+  decisions to an ADR. An ADR is
   never edited once ratified: a change of mind is a new ADR that supersedes it,
   linked in both directions, and the old one changes only its status fields.
 - **Pre-1.0 means no migration code.** Breaking changes to `config.json`, the
@@ -141,8 +210,9 @@ Swift client build only there.
   how-to, reference, or explanation), present tense only (what IS; history
   lives in git). User-facing prose in British English; identifiers, code
   comments, strings, and commit messages in US English. No stray markdown at
-  the repo root beyond README, AGENTS, CLAUDE, GEMINI, CHANGELOG, CONTRIBUTING,
-  SECURITY, LICENSE, ACKNOWLEDGEMENTS.
+  the repo root beyond README, AGENTS, CHANGELOG, CONTRIBUTING, SECURITY,
+  LICENSE, ACKNOWLEDGEMENTS. Agent instructions live in this file alone: no
+  other tool's conventions file is added beside it.
 - **Names.** The committed name guard rejects superseded product names in
   user-facing content. Use the current name, or a generic term.
 - **Privacy:** no absolute local paths, real hostnames, usernames, emails,
@@ -161,10 +231,12 @@ Swift client build only there.
   in a new PR, and before a merged branch is deleted its head is checked to
   be an ancestor of `main`.
 - **The commit gates live in `.githooks/`** (`git config core.hooksPath
-  .githooks`): `pre-commit` refuses a commit whose `user.name`/`user.email`
-  diverge from the identity pinned in `.abcd/config/identity.json` — a pin that
-  is present but unreadable blocks, a repository with no pin is unaffected —
-  and then runs the private name guard.
+  .githooks`): `pre-commit` refuses a commit whose author or committer
+  diverges from the identity you recorded on your own machine under
+  `~/.abcd.noindex/` (`abcd ahoy install` records it; the repository names
+  nobody) — a record that is present but unreadable blocks, and with no record
+  the hook says the identity was not checked — and then runs the private name
+  guard.
 - **Releases and tags are kept on different terms.** Only the current release
   stays published; an older one is deleted once it is superseded, and its TAG
   is kept. The tag is what makes a previous version investigable — it can be

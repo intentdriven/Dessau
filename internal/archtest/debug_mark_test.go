@@ -41,7 +41,7 @@ func TestTheDebugMarkIsNamedOnlyByItsReaders(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	subject := walkOptions{AlsoSkip: []string{"client", "build", "docs", "site-src"}}
+	subject := walkOptions{AlsoSkip: []string{"client", "build", "docs"}}
 	walkRepoFiles(t, repoRoot, subject, func(path string, d fs.DirEntry) error {
 		name := d.Name()
 		if !strings.HasSuffix(name, ".go") && !strings.HasSuffix(name, ".js") && !strings.HasSuffix(name, ".html") {

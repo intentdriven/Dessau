@@ -15,7 +15,7 @@ repos:
         name: markdown belongs under docs/
         language: system
         files: '^[^/]+\.md$'
-        exclude: '^(README|AGENTS|CLAUDE|GEMINI|CHANGELOG|CONTRIBUTING|SECURITY|LICENSE|ACKNOWLEDGEMENTS)\.md$'
+        exclude: '^(README|AGENTS|CHANGELOG|CONTRIBUTING|SECURITY|LICENSE|ACKNOWLEDGEMENTS)\.md$'
         entry: >-
           bash -c 'echo "Stray markdown at repo root: $@ — file it under docs/ or .abcd/ (see AGENTS.md)"; exit 1' --
       - id: no-absolute-paths-in-docs

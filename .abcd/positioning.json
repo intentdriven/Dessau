@@ -35,20 +35,6 @@
       "template": "{tagline}"
     },
     {
-      "id": "landing-hero",
-      "files": [
-        "site/Dessau/index.html"
-      ],
-      "kind": "regexp",
-      "patterns": [
-        "(?s)<p class=\"lede\">(.*?)</p>"
-      ],
-      "requires": [
-        "tagline"
-      ],
-      "template": "{tagline}"
-    },
-    {
       "id": "conventions-opening",
       "files": [
         "AGENTS.md"

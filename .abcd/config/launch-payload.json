@@ -12,8 +12,6 @@
     "internal",
     "client",
     "docs",
-    "site-src",
-    "wrangler.jsonc",
     ".github"
   ]
 }

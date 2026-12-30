@@ -2,7 +2,9 @@
 
   <h1>Dessau</h1>
 
-  <p>Download MLX models on your Mac and serve them to the rest of your network — an OpenAI-compatible endpoint, in a menu-bar app.</p>
+<!-- web:tagline -->
+<p>Download MLX models on your Mac and serve them to the rest of your network.</p>
+<!-- /web:tagline -->
 
   <a href="LICENSE"><img src="https://img.shields.io/badge/license-MIT-green" alt="License: MIT"></a>
   <img src="https://img.shields.io/badge/status-experimental-orange" alt="Status: experimental">
@@ -12,20 +14,46 @@
   <img src="https://img.shields.io/badge/Apple_Silicon-000000?logo=apple&logoColor=white" alt="Apple Silicon">
   <img src="https://img.shields.io/badge/MLX-Metal-informational" alt="MLX / Metal">
 
+<!-- BEGIN ABCD:release-badge sha256=ebc726275bb1a45de476a3fdc1bb935005a3a1a0dffea76dd74d820c81537ba8 -->
+[![Latest release](https://img.shields.io/github/v/release/intentdriven/Dessau)](https://github.com/intentdriven/Dessau/releases/latest)
+<!-- END ABCD:release-badge -->
+
+<!-- BEGIN ABCD:build-badge sha256=d7758233746a9215d5181336da703dafa02499331292dfb3d405ce044e6b01e8 -->
+[![Build](https://github.com/intentdriven/Dessau/actions/workflows/ci.yml/badge.svg)](https://github.com/intentdriven/Dessau/actions/workflows/ci.yml)
+<!-- END ABCD:build-badge -->
+
+<!-- BEGIN ABCD:abcd-badge sha256=6394c5ee7c1df899e0563a2e7fcd5e839196c411eb432a2df07ccc430b419287 -->
+[![Managed with abcd](https://img.shields.io/badge/managed%20with-abcd-blue)](https://github.com/intentdriven/abcd)
+<!-- END ABCD:abcd-badge -->
+
 </div>
 
 ---
 
+<!-- web:intro -->
 **Dessau** turns one Apple Silicon Mac into a shared local-inference server.
 Browse and download [MLX](https://github.com/ml-explore/mlx) models from
 HuggingFace, and serve them over an OpenAI-compatible API to every other machine
 and user account on your network. Anything that talks to ChatGPT can talk to your
 Mac — just change the base URL.
+<!-- /web:intro -->
 
 It manages its own runtime: on first launch it installs a private Python and MLX
 under `~/Library/Application Support/Dessau` and never touches your system
 Python. Uninstalling is one command, which takes the firewall entry with it and
 leaves the models you downloaded.
+
+<!-- BEGIN ABCD:contents sha256=a0a216248c96bd1f1d62cf7bcfa41e4b5f46c16c0df4df37ba498e163af00f06 -->
+- [Status](#status)
+- [Features](#features)
+- [Install](#install)
+- [Build from source](#build-from-source)
+- [Using it](#using-it)
+- [Security](#security)
+- [Layout](#layout)
+- [Development](#development)
+- [Licence](#licence)
+<!-- END ABCD:contents -->
 
 ## Status
 
@@ -158,9 +186,11 @@ One line — installs `DessauServer.app`, the Dessau Server menu-bar app, to
 `/Applications`, or to your own `~/Applications` when your account is not an
 administrator, allows it through the firewall, and launches it:
 
+<!-- web:install -->
 ```sh
 curl -fsSL https://raw.githubusercontent.com/intentdriven/Dessau/main/install.sh | bash
 ```
+<!-- /web:install -->
 
 That command is a bootstrap and only a bootstrap. It downloads the release,
 verifies it against the checksums published beside it, clears the quarantine
@@ -184,10 +214,8 @@ update. The chat client needs no administrator rights at all.
 
 That command and a direct download of the current release are also on the
 project's page at <https://intentdriven.sh/Dessau>, which is where someone who
-is not building from source starts. The page names the release GitHub flags as
-latest, lists every file it carries with its size, and links the checksums to
-verify a download against; the release run renders it from the release itself,
-so no one edits the page to keep it current.
+is not building from source starts. The page is built in another repository
+from this README, so a change to its words is made here.
 
 **Requires macOS 27** and **Apple Silicon**, for the server and the chat
 client alike. Both bundles declare that minimum, and the installer checks the
@@ -200,9 +228,11 @@ network, listed under the name of the Mac it runs on. Installing it downloads
 the server's archive too: both bundles are put in place by the `dessau` binary,
 because a shell cannot replace an application directory safely.
 
+<!-- web:client -->
 ```sh
 curl -fsSL https://raw.githubusercontent.com/intentdriven/Dessau/main/install.sh | bash -s -- client
 ```
+<!-- /web:client -->
 
 The installer **verifies the download before installing it**: it fetches the
 checksums file published on the same GitHub release and refuses anything that
@@ -311,6 +341,12 @@ make test        # go test -race ./...
 make lint        # fmt + vet + test
 ```
 
+<!-- BEGIN ABCD:links sha256=5d4ef588ac406f071c9c709f91afb19b3026a8f45d8cb1eaed3009d6d16dc19a -->
+- [Changelog](CHANGELOG.md)
+<!-- END ABCD:links -->
+
 ## Licence
 
-MIT. See [`LICENSE`](LICENSE).
+<!-- BEGIN ABCD:licence sha256=ed02ca2c7708e306e3cf0bfdc952c85ab0ec4398780f0b7d7ee56e3b6631e50b -->
+Licensed under the MIT License; see [LICENSE](LICENSE).
+<!-- END ABCD:licence -->

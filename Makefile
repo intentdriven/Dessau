@@ -9,7 +9,7 @@ BUNDLE  := dist/$(APP).app
 BIN     := bin/dessau
 PKG     := ./cmd/dessau
 
-.PHONY: all test build app icon install run clean fmt vet lint allow-firewall site
+.PHONY: all test build app icon install run clean fmt vet lint allow-firewall
 
 ## Every goal in this file runs serially, even under `make -j`.
 ##
@@ -41,12 +41,6 @@ vet:
 	go vet ./...
 
 lint: fmt vet test
-
-## site: render the landing page into site/ (gitignored). Reads only the files
-## .abcd/site.json names, writes only under site/, and reaches no network, so
-## the deploy workflow can render in a job that holds no credential.
-site:
-	go run ./cmd/dessau-site --out site
 
 ## build: the plain binary. LDFLAGS is empty for dev builds (keeps debug symbols
 ## for delve); the app/release build overrides it to strip. VERSION is stamped

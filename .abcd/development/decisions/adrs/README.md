@@ -10,13 +10,13 @@ An ADR is filed only when all three hold:
 2. **Surprising without context.** A future reader would ask "why this way?"
 3. **The result of a real trade-off.** There were genuine alternatives.
 
-Otherwise the rationale lives inline, or as a dated line in
-`.abcd/work/DECISIONS.md`. User-facing capability is an intent, not an ADR.
+Otherwise the rationale lives inline, or as a decision file in
+`.abcd/work/decisions/` (earlier ones are lines in `.abcd/work/DECISIONS.md`,
+which is frozen). User-facing capability is an intent, not an ADR.
 
-Records are minted with `abcd decide "<title>"` from v0.8 of the tool
-onward, which allocates the id (`adr-<yymmddHHMMSS><rrrr>`), the date and the
-filename, and writes the four sections empty. An older binary has no `decide`
-command; a record minted by hand follows the shape of the file beside it —
+Records are minted with `abcd decide --adr "<title>"`, which allocates the id (`adr-<yymmddHHMMSS><rrrr>`), the date and the
+filename, and writes the four sections empty. A record
+minted by hand follows the shape of the file beside it —
 the same filename form, the same frontmatter keys, the same four sections.
 The author writes the sections and sets `status: accepted` in the same change
 that puts the decision in force. Appending the row to the index below is a
@@ -45,3 +45,4 @@ hand edit.
 | [adr-2610030906462776](2610030906462776-dessau-serves-from-one-macos-account-the-machine-wide-shared.md) | Dessau serves from one macOS account; the machine-wide shared model cache is retired | accepted | 2026-10-03 |
 | [adr-2610040749545010](2610040749545010-the-gateway-may-refuse-a-request-whose-prompt-or-messages.md) | The gateway may refuse a request whose prompt or messages are empty, reading emptiness and nothing else | superseded in part by [adr-2610042021365934](2610042021365934-the-gateway-may-refuse-a-completions-prompt-that-is-not-a.md) on the prompt's kind | 2026-10-04 |
 | [adr-2610042021365934](2610042021365934-the-gateway-may-refuse-a-completions-prompt-that-is-not-a.md) | The gateway may refuse a completions prompt that is not a JSON string, reading its kind and nothing else | accepted | 2026-10-04 |
+| [adr-2612301505139462](2612301505139462-a-drain-takes-an-issue-alone-only-when.md) | A drain takes an issue alone only when its fields say it needs no decision | accepted | 2026-12-30 |
