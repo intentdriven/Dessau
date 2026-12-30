@@ -43,7 +43,6 @@ func walkRepoFiles(t *testing.T, root string, opts walkOptions, fn func(path str
 		"node_modules": true,
 		"dist":         true,
 		"bin":          true,
-		"site":         true,
 	}
 	for _, name := range opts.AlsoSkip {
 		skip[name] = true

@@ -1,0 +1,34 @@
+{
+  "highlight": "Runs on your own Mac",
+  "footer": [
+    { "label": "Getting started", "file": "docs/getting-started.md" },
+    { "label": "Guides", "file": "docs" },
+    { "label": "Security", "file": "README.md#security" }
+  ],
+  "downloads": {
+    "Mac": {
+      "Dessau Server": "DessauServer.app.zip",
+      "Dessau Chat": "DessauChat.app.zip"
+    }
+  },
+  "alternatives": [
+    {
+      "name": "oMLX",
+      "link": "https://omlx.ai",
+      "why": "A menu bar server that answers several requests at once and keeps its cache on disk. Good for coding tools. Runs on macOS 15 or later.",
+      "github": "jundot/omlx"
+    },
+    {
+      "name": "Ollama",
+      "link": "https://ollama.com",
+      "why": "For Mac, Windows and Linux. Many other apps already work with it.",
+      "github": "ollama/ollama"
+    },
+    {
+      "name": "Osaurus",
+      "link": "https://osaurus.ai",
+      "why": "An assistant for your Mac with agents, memory and tools. It runs local or cloud models.",
+      "github": "osaurus-ai/osaurus"
+    }
+  ]
+}

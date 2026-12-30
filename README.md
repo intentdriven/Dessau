@@ -2,7 +2,9 @@
 
   <h1>Dessau</h1>
 
-  <p>Download MLX models on your Mac and serve them to the rest of your network — an OpenAI-compatible endpoint, in a menu-bar app.</p>
+<!-- web:tagline -->
+<p>Download MLX models on your Mac and serve them to the rest of your network.</p>
+<!-- /web:tagline -->
 
   <a href="LICENSE"><img src="https://img.shields.io/badge/license-MIT-green" alt="License: MIT"></a>
   <img src="https://img.shields.io/badge/status-experimental-orange" alt="Status: experimental">
@@ -16,11 +18,13 @@
 
 ---
 
+<!-- web:intro -->
 **Dessau** turns one Apple Silicon Mac into a shared local-inference server.
 Browse and download [MLX](https://github.com/ml-explore/mlx) models from
 HuggingFace, and serve them over an OpenAI-compatible API to every other machine
 and user account on your network. Anything that talks to ChatGPT can talk to your
 Mac — just change the base URL.
+<!-- /web:intro -->
 
 It manages its own runtime: on first launch it installs a private Python and MLX
 under `~/Library/Application Support/Dessau` and never touches your system
@@ -158,9 +162,11 @@ One line — installs `DessauServer.app`, the Dessau Server menu-bar app, to
 `/Applications`, or to your own `~/Applications` when your account is not an
 administrator, allows it through the firewall, and launches it:
 
+<!-- web:install -->
 ```sh
 curl -fsSL https://raw.githubusercontent.com/intentdriven/Dessau/main/install.sh | bash
 ```
+<!-- /web:install -->
 
 That command is a bootstrap and only a bootstrap. It downloads the release,
 verifies it against the checksums published beside it, clears the quarantine
@@ -184,10 +190,8 @@ update. The chat client needs no administrator rights at all.
 
 That command and a direct download of the current release are also on the
 project's page at <https://intentdriven.sh/Dessau>, which is where someone who
-is not building from source starts. The page names the release GitHub flags as
-latest, lists every file it carries with its size, and links the checksums to
-verify a download against; the release run renders it from the release itself,
-so no one edits the page to keep it current.
+is not building from source starts. The page is built in another repository
+from this README, so a change to its words is made here.
 
 **Requires macOS 27** and **Apple Silicon**, for the server and the chat
 client alike. Both bundles declare that minimum, and the installer checks the
@@ -200,9 +204,11 @@ network, listed under the name of the Mac it runs on. Installing it downloads
 the server's archive too: both bundles are put in place by the `dessau` binary,
 because a shell cannot replace an application directory safely.
 
+<!-- web:client -->
 ```sh
 curl -fsSL https://raw.githubusercontent.com/intentdriven/Dessau/main/install.sh | bash -s -- client
 ```
+<!-- /web:client -->
 
 The installer **verifies the download before installing it**: it fetches the
 checksums file published on the same GitHub release and refuses anything that

@@ -55,7 +55,7 @@ For internals see `.abcd/development/brief/05-internals/03-configuration.md`.
 
 <!-- END ABCD -->
 
-Download MLX models on your Mac and serve them to the rest of your network — an OpenAI-compatible endpoint, in a menu-bar app.
+Download MLX models on your Mac and serve them to the rest of your network.
 
 ## What this repository is
 
