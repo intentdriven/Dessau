@@ -160,7 +160,7 @@ Per-criterion verdicts:
   evidence: internal/ui/static/app.js:730 — "if (bound) return `A private network (${bound}) — and this Mac`"
   evidence: internal/ui/bindmode_test.go:64 — "func TestThePrivateChoiceIsOfferedOnlyWhereThereIsAnAddressToChoose(t *testing.T)"
   evidence: internal/ui/static/app.js:535 — "? ` The private-network choice selected ${bind.selected}.`"
-  evidence: internal/ui/posture_test.go:197 — "!strings.Contains(got, "The private-network choice selected 100.101.102.103.")"
+  evidence: internal/ui/posture_test.go:197 — "!strings.Contains(got, "The private-network choice selected 100.101.102.103.")" <!-- abcd-lint:allow: quotes a test verbatim; the address is RFC 6598 shared address space -->
 - ac-6 — MET_WITH_CONCERNS: Every mode including this one acquires loopback first through the same acquisition path, which restores EADDRINUSE as a contention point across differing binds, and the kernel behaviour the design rests on is pinned by a test — but the property is never demonstrated with two processes or a second account, and adr-2609091123526871 rule 3 records an accepted residual where a foreign holder of only the second address ends in exit 1
   evidence: cmd/gropius/bind.go:48 — "ln, claimed, err := acquireListener(addrs[0], time.Until(deadline), holder)"
   evidence: internal/bind/bind_test.go:167 — "func TestLoopbackIsAContentionPointAndADifferingBindIsNot(t *testing.T)"
@@ -200,7 +200,7 @@ Gap audit:
 - diverged:
   - Gropius names the address it chose in Settings and on the posture page — the posture-page half is not part of merge 63474a5; it arrives with the current branch feat/security-posture-page, so as of the audited merge only Settings named the selection
     evidence: internal/ui/static/app.js:535 — "? ` The private-network choice selected ${bind.selected}.`"
-    evidence: internal/ui/posture_test.go:196 — ""bind": {"mode":"private-network","selected":"100.101.102.103","candidates":["100.101.102.103"]}"
+    evidence: internal/ui/posture_test.go:196 — ""bind": {"mode":"private-network","selected":"100.101.102.103","candidates":["100.101.102.103"]}" <!-- abcd-lint:allow: quotes a test verbatim; the address is RFC 6598 shared address space -->
     evidence: internal/gateway/control.go:746 — "type BindState struct"
   - Bonjour: of the intent's three admissible answers the delivery took 'off in this mode' rather than scoping the advert to the bound interface, so discovery is not narrowed to the private network — it is removed there too, and clients on it are pointed at an address by hand
     evidence: cmd/gropius/bind.go:196 — "if cfg.BindMode == config.BindModePrivateNetwork {"

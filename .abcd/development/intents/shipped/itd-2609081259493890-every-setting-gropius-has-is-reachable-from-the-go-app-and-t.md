@@ -184,7 +184,7 @@ something, the enumeration half was the wrong half.
 Fidelity review — receipt rcp-58fdecfa6463 (verifier intent-auditor claude-sonnet-5).
 
 Provenance: intent-auditor@claude-sonnet-5 · rubric_hash sha256:0bee18e00a36397442ddeefa9bdb8e926f920d10154fd07a78e0b330a40d07c4 · prompt_hash sha256:542ed2cd51ff938717a3f47b2b332e8d47910beec0ca7ecdfd238ae7edf5ced5
-Input attestations: diff:auditor-computed only: rubric_hash is the sha256 of .abcd/.work.local/reviews/rcp-58fdecfa6463.request.md and prompt_hash is the sha256 of /Users/dev/ABCDevelopment/abcd/agents/intent-auditor.md, both computed locally by this auditor, not supplied by the host. Delivered range: main..4f8d475 (merge commit 4f8d4759f9ed4d3834ef9bf29c3460434541e367, PR #46 'feat/three-surfaces-sync', parent1 acc46d163f5dfffb65327f0199b7f1b0c43ba6e2, parent2 22b871b6d42062d37548bdc7c15da320343ae249), diffed as 4f8d475^1..4f8d475 against the worktree at HEAD.@-;
+Input attestations: diff:auditor-computed only: rubric_hash is the sha256 of .abcd/.work.local/reviews/rcp-58fdecfa6463.request.md and prompt_hash is the sha256 of agents/intent-auditor.md, both computed locally by this auditor, not supplied by the host. Delivered range: main..4f8d475 (merge commit 4f8d4759f9ed4d3834ef9bf29c3460434541e367, PR #46 'feat/three-surfaces-sync', parent1 acc46d163f5dfffb65327f0199b7f1b0c43ba6e2, parent2 22b871b6d42062d37548bdc7c15da320343ae249), diffed as 4f8d475^1..4f8d475 against the worktree at HEAD.@-;
 
 Acceptance rollup: MET 14 · MET_WITH_CONCERNS 0 · NOT_MET 0 · INCONCLUSIVE 0
 
